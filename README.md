@@ -1,25 +1,36 @@
-# GameFX — Online Oyun Borsası
+# GameFX — Online Oyun Pazarı ve GB Borsası
 
-Knight Online ve Rise Online item/GB piyasası üzerine kurulu, tam fonksiyonel bir
-**borsa simülasyonu**: canlı dalgalanan fiyatlar, grafikler, al/sat emirleri,
-portföy takibi ve liderlik tablosu.
+Knight Online ve Rise Online için **oyuncular arası gerçek pazar yeri**: kullanıcılar
+item/GB/Knight Cash ilanı verir, alıcılar sipariş oluşturur, taraflar uygulama içinden
+mesajlaşır, teslim sonrası puanlama yapılır. Ayrıca satıcıların sunucu bazlı GB
+alış/satış tekliflerini gösteren bir **fiyat tahtası (borsa)** vardır.
 
-Veri modeli, [enucuzgb.com](https://www.enucuzgb.com/) sitesinin tersine mühendislik
-(RE) analizinden türetilmiştir — detaylar için bkz.
+Veri modeli ve katalog, [enucuzgb.com](https://www.enucuzgb.com/) sitesinin tersine
+mühendislik (RE) analizinden türetilmiştir — bkz.
 [`docs/reverse-engineering-enucuzgb.md`](docs/reverse-engineering-enucuzgb.md).
+
+> Not: Bu sürüm bir fiyat simülasyonu **değildir**. Fiyatlar ve ilanlar gerçek
+> kullanıcılar tarafından oluşturulur; demo verisi (seed) yalnızca ilk kurulumda
+> sitreyi dolu göstermek içindir. Ödeme altyapısı (örn. iyzico/Stripe) ayrı bir
+> merchant hesabı gerektirir — mevcut akışta ödeme, teslimat öncesi satıcıyla
+> anlaşılır ve sipariş uygulama üzerinden yönetilir.
 
 ## Özellikler
 
-- **Canlı piyasa simülasyonu** — her varlık için geometrik Brownian-benzeri fiyat
-  motoru (volatilite türe göre değişir, taban fiyata ortalama geri dönüş uygular),
-  3 saniyede bir tick; piyasa sayfası canlı akar ve fiyat hareketlerinde yanıp söner.
-- **Piyasa sayfası** — oyun/sunucu/tür filtreleri, arama, sıralama.
-- **Varlık detay** — fiyat grafiği (Recharts), istatistikler, son işlemler, al/sat paneli.
-- **Kimlik & portföy** — e-posta/şifre ile kayıt-giriş (bcrypt + HMAC imzalı cookie),
-  100.000 ₺ sanal bakiye, ortalama maliyet takibi, gerçekleşmemiş K/Z.
-- **Liderlik tablosu** — toplam varlığa göre sıralama.
-- **Demo verisi** — 2 oyun, 13 sunucu, ~100 varlık, 120'şer fiyat noktası ve
-  8 demo kullanıcı (şifre: `demo1234`, örn. `gamefx_demo@gamefx.io`).
+- **Pazar** (`/pazar`) — oyun/sunucu/kategori filtreleri, arama, sıralama; ilan kartlarında
+  satıcı puanı, stok ve görüntülenme.
+- **İlan verme** (`/ilan-ver`, `/ilanlarim`) — başlık, kategori (GB/Eşya/KC/Pet/Hesap),
+  fiyat, stok, birim, açıklama ve Discord/WhatsApp iletişim bilgileri; durum yönetimi
+  (Aktif/Pasif/Satıldı), silme.
+- **GB Borsası** (`/borsa`) — sunucu bazlı en iyi alış/satış özeti ve tüm satıcı
+  teklifleri; giriş yapan satıcılar kendi teklifini ekleyip güncelleyebilir.
+- **Sipariş sistemi** (`/siparisler`, `/siparis/[id]`) — alıcı sipariş oluşturur,
+  satıcı onaylar, teslimi tamamlar; stok otomatik düşer. Her siparişte uygulama içi
+  mesajlaşma ve tamamlanan alışverişte satıcıya yıldızlı puan/yorum.
+- **Favoriler** ve **satıcı profilleri** (`/satici/[id]`) — puan ortalaması,
+  tamamlanan satış sayısı, yorum geçmişi.
+- **Hesap** — bcrypt şifre + HMAC imzalı httpOnly cookie oturumu; kayıtta isteğe
+  bağlı Discord/WhatsApp/şehir bilgileri.
 
 ## Teknolojiler
 
@@ -27,67 +38,78 @@ Veri modeli, [enucuzgb.com](https://www.enucuzgb.com/) sitesinin tersine mühend
 |---|---|
 | Framework | Next.js 14 (App Router) + React 18 + TypeScript |
 | Styling | Tailwind CSS |
-| Grafik | Recharts |
-| Veritabanı | Node'un yerleşik `node:sqlite`'i (sıfır bağımlılık; Postgres DDL'i `docs/schema.sql`) |
+| Veritabanı | `@libsql/client` (SQLite dosya / Turso) — `src/lib/db.ts` |
 | Auth | bcryptjs + HMAC-SHA256 imzalı httpOnly cookie |
-| Deploy | Vercel uyumlu |
-
-> Not: Uygulama ilk olarak Prisma + PostgreSQL mimarisiyle tasarlandı; ancak
-> `node:sqlite` sayesinde kurulum gerektirmeyen, her ortamda çalışan bir veri katmanı
-> tercih edildi. Prisma şeması referans olarak `docs/schema.prisma.reference`
-> dosyasında durur; Postgres'e geçiş yolu `docs/schema.sql` + `src/lib/db.ts`
-> repository fonksiyonlarının taşınmasıdır.
+| Deploy | Vercel (bkz. aşağı) |
 
 ## Kurulum
 
-Gereksinim: **Node.js ≥ 22** (yerleşik sqlite için).
+Gereksinim: Node.js ≥ 20.
 
 ```bash
 npm install
-npm run setup        # veritabanını oluşturur + demo verisini yükler
-npm run dev          # http://localhost:3000
+npm run setup     # data/gamefx.db oluşturur + demo verisi yükler
+npm run dev       # http://localhost:3000
 ```
 
-Production build:
+Demo hesaplar (şifre: `demo1234`): `gamefx_demo@gamefx.io` (alıcı),
+`sonteklif@gamefx.io` ve diğer satıcılar (`bynogame@`, `kopazar@`, `klasgame@`,
+`oyuneks@`, `gamesatis@`, `bursagb@`, `kabasakal@`, `oyunfor@` — hepsi `@gamefx.io`).
 
-```bash
-npm run build
-npm start
-```
+## Vercel Deploy
+
+1. Vercel projesine şu ortam değişkenlerini tanımlayın:
+   - `APP_SECRET` — uzun rastgele bir değer (oturum imzalama).
+   - `SQLITE_PATH=/tmp/gamefx.db` — demo modu: uygulama boş veritabanını ilk
+     açılışta otomatik seed eder. **Uyarı:** `/tmp` geçicidir; fonksiyon kapsayıcısı
+     yenilendiğinde demo verisi geri yüklenir, kullanıcı verileri kalıcı olmayabilir.
+   - **Kalıcı üretim için** Turso/libsql önerilir: `TURSO_DATABASE_URL` +
+     `TURSO_AUTH_TOKEN` tanımlayın (aynı kod, değişken tanımıyla uzak veritabanına geçer).
+2. Build komutu: `next build` (otomatik algılanır).
+
+PostgreSQL şeması [`docs/schema.sql`](docs/schema.sql) içinde hazırdır.
 
 ## Sayfalar & API
 
 | Rota | Açıklama |
 |---|---|
-| `/` | Ana sayfa: GB fiyatları, en çok artan/düşenler, oyunlar |
-| `/piyasa` | Canlı piyasa tablosu (filtreli) |
-| `/varlik/[symbol]` | Varlık detayı + grafik + al/sat |
-| `/portfoy` | Portföy ve işlem geçmişi (giriş gerekli) |
-| `/liderlik` | Liderlik tablosu |
-| `/giris`, `/kayit` | Giriş / kayıt |
+| `/` | Ana sayfa: GB tahtası özeti, son ilanlar, öne çıkan satıcılar |
+| `/pazar` | İlan pazarı (filtreli) |
+| `/ilan/[id]` | İlan detayı + satın al + satıcı iletişim |
+| `/ilan-ver` | İlan oluştur (giriş gerekli) |
+| `/ilanlarim` | İlan yönetimi |
+| `/borsa` | GB alış/satış tahtası + teklif formu |
+| `/siparisler` | Alış/satış siparişleri |
+| `/siparis/[id]` | Sipariş detayı: durum akışı, mesajlaşma, puanlama |
+| `/favoriler` | Favori ilanlar |
+| `/satici/[id]` | Satıcı profili: ilanlar, puanlar, yorumlar |
 
 | API | Açıklama |
 |---|---|
-| `POST /api/auth/register` | Kayıt (100.000 ₺ bakiye) |
-| `POST /api/auth/login` · `/logout` | Oturum |
-| `GET /api/assets?game=&server=&kind=&q=` | Filtreli varlık listesi |
-| `POST /api/trade` | `{ symbol, side: BUY/SELL, qty }` |
-| `GET /api/portfolio` | Portföy özeti |
+| `POST /api/auth/register` · `/login` · `/logout` | Oturum |
+| `GET /api/catalog` | Oyunlar + sunucular kataloğu |
+| `GET/POST /api/listings`, `GET/PATCH/DELETE /api/listings/[id]` | İlan CRUD |
+| `GET/POST /api/orders`, `GET/PATCH /api/orders/[id]` | Siparişler |
+| `POST /api/orders/[id]/messages` · `/reviews` | Mesaj / puan |
+| `GET/POST /api/favorites` | Favoriler |
+| `GET/POST/DELETE /api/quotes` | GB teklif tahtası |
 
 ## Proje Yapısı
 
 ```
 src/
   app/            sayfalar + API route'ları (App Router)
-  components/     Header, PriceChart, TradePanel, AssetIcon
-  lib/            db.ts (sqlite repository), simulation.ts (fiyat motoru),
-                  auth.ts (oturum), format.ts, math.ts
-scripts/seed.cjs  demo veri üreteci
+  components/     Header, ListingCard, BuyBox, ListingForm, QuoteForm,
+                  ChatBox, OrderActions, ReviewForm, FavoriteButton, ...
+  lib/            db.ts (libsql repository + otomatik seed), auth.ts,
+                  labels.ts, format.ts
+scripts/          seedData.js (şema + demo veri), seed.cjs (yerel seed)
 docs/             RE analizi + şema referansları
 ```
 
 ## Yasal Not
 
-Bu proje bir eğitim/simülasyon çalışmasıdır. Oyun adları ve markalar ilgili
-sahiplerinin mülküdür; enucuzgb.com'a ait hiçbir görsel/logo/metnin kopyası
-projede bulunmaz. Fiyatlar simüle edilmiştir, gerçek para ile işlem yapılmaz.
+Bu proje bir pazar yeri uygulamasıdır. Oyun adları ve markalar ilgili sahiplerinin
+mülküdür; enucuzgb.com'a ait hiçbir görsel/logo/metnin kopyası projede bulunmaz.
+Alışverişler kullanıcılar arasında gerçekleşir; güvenliği sağlamak için teslimat
+öncesi teyit ve ekran görüntüsü önerilir.

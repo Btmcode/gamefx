@@ -1,0 +1,334 @@
+/* GameFX — şema + demo veri (tek kaynak).
+ * Hem yerel seed scripti (scripts/seed.cjs) hem de uygulama içi
+ * otomatik-seed (Vercel /tmp durumunda) bu modülü kullanır.
+ *
+ * Veri modeli, enucuzgb.com tersine mühendislik analizinden türetilmiştir.
+ * Gerçek oyun/sunucu/item ADLARI ve gözlemlenen fiyatlar (olgu) kullanılır;
+ * telif haklı görsel/logo KOPYALANMAZ. İlanlar demo hesaplardandır —
+ * gerçek kullanıcılar kendi ilanlarını oluşturur.
+ */
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  discord TEXT,
+  whatsapp TEXT,
+  city TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS games (
+  id TEXT PRIMARY KEY,
+  slug TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  short TEXT NOT NULL,
+  color TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS servers (
+  id TEXT PRIMARY KEY,
+  slug TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS listings (
+  id TEXT PRIMARY KEY,
+  seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+  category TEXT NOT NULL DEFAULT 'ITEM',
+  title TEXT NOT NULL,
+  item_name TEXT NOT NULL,
+  icon TEXT NOT NULL DEFAULT 'item',
+  price REAL NOT NULL,
+  stock REAL NOT NULL DEFAULT 1,
+  unit_label TEXT NOT NULL DEFAULT 'adet',
+  description TEXT,
+  contact_discord TEXT,
+  contact_whatsapp TEXT,
+  status TEXT NOT NULL DEFAULT 'ACTIVE',
+  views INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_listings_status_created ON listings(status, created_at DESC);
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+  buyer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  qty REAL NOT NULL,
+  unit_price REAL NOT NULL,
+  total REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  buyer_note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_orders_buyer ON orders(buyer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_seller ON orders(seller_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_messages_order ON messages(order_id, created_at ASC);
+CREATE TABLE IF NOT EXISTS favorites (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(user_id, listing_id)
+);
+CREATE TABLE IF NOT EXISTS gb_quotes (
+  id TEXT PRIMARY KEY,
+  seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+  buy_price REAL NOT NULL,
+  sell_price REAL NOT NULL,
+  stock REAL NOT NULL DEFAULT 0,
+  note TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(seller_id, game_id, server_id)
+);
+CREATE TABLE IF NOT EXISTS reviews (
+  id TEXT PRIMARY KEY,
+  order_id TEXT UNIQUE NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  buyer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL,
+  comment TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`;
+
+/* bcrypt("demo1234") */
+const DEMO_HASH = "$2a$10$ukbbYh4dupZTqXGnJJ9ODu6AnuGeUGcV82kkhBI0eYtUVwV7t1j3S";
+
+const GAMES = [
+  { id: "game-ko", slug: "knight-online", name: "Knight Online", short: "KO", color: "#e63946" },
+  { id: "game-ro", slug: "rise-online", name: "Rise Online", short: "RO", color: "#4895ef" },
+];
+
+const SERVERS = [
+  { id: "srv-atlas", name: "ATLAS", gameId: "game-ko" },
+  { id: "srv-oracle", name: "ORACLE", gameId: "game-ko" },
+  { id: "srv-luna", name: "LUNA", gameId: "game-ko" },
+  { id: "srv-carnac", name: "CARNAC", gameId: "game-ko" },
+  { id: "srv-zerobirlesik", name: "ZEROBİRLEŞİK", gameId: "game-ko" },
+  { id: "srv-dryads", name: "DRYADS", gameId: "game-ko" },
+  { id: "srv-destan", name: "DESTAN", gameId: "game-ko" },
+  { id: "srv-minark", name: "MINARK", gameId: "game-ko" },
+  { id: "srv-oreads", name: "OREADS", gameId: "game-ko" },
+  { id: "srv-gokturk", name: "GÖKTÜRK", gameId: "game-ro" },
+  { id: "srv-gordon", name: "GORDON", gameId: "game-ro" },
+  { id: "srv-ares", name: "ARES", gameId: "game-ro" },
+  { id: "srv-zenon", name: "ZENON", gameId: "game-ro" },
+];
+
+/* Satıcılar: enucuzgb'de fiyat veren kaynaklar (demo hesaplar) */
+const SELLERS = [
+  { id: "user-sonteklif", email: "sonteklif@gamefx.io", name: "Sonteklif", discord: "sonteklif", city: "İstanbul" },
+  { id: "user-bynogame", email: "bynogame@gamefx.io", name: "ByNoGame", discord: "bynogame", city: "Ankara" },
+  { id: "user-kopazar", email: "kopazar@gamefx.io", name: "KoPazar", discord: "kopazar", city: "İzmir" },
+  { id: "user-klasgame", email: "klasgame@gamefx.io", name: "KlasGame", discord: "klasgame", city: "Bursa" },
+  { id: "user-oyuneks", email: "oyuneks@gamefx.io", name: "OyunEks", discord: "oyuneks", city: "Antalya" },
+  { id: "user-gamesatis", email: "gamesatis@gamefx.io", name: "GameSatis", discord: "gamesatis", city: "Konya" },
+  { id: "user-bursagb", email: "bursagb@gamefx.io", name: "BursaGB", discord: "bursagb", city: "Bursa" },
+  { id: "user-kabasakal", email: "kabasakal@gamefx.io", name: "Kabasakal", discord: "kabasakal", city: "Trabzon" },
+  { id: "user-oyunfor", email: "oyunfor@gamefx.io", name: "OyunFor", discord: "oyunfor", city: "Eskişehir" },
+];
+
+const PLAYERS = [
+  { id: "user-knightking", email: "knightking@gamefx.io", name: "KnightKing", discord: "knightking", city: "İstanbul" },
+  { id: "user-risebaron", email: "risebaron@gamefx.io", name: "RiseBaron", discord: "risebaron", city: "Ankara" },
+  { id: "user-goblinslayer", email: "goblinslayer@gamefx.io", name: "GoblinSlayer", discord: "goblinslayer.tr", city: "İzmir" },
+  { id: "user-lyna", email: "lyna@gamefx.io", name: "Lyna", discord: "lyna.ko", city: "Bursa" },
+  { id: "user-athenako", email: "athenako@gamefx.io", name: "AthenaKO", discord: "athenako", city: "Antalya" },
+  { id: "user-deeptrader", email: "deeptrader@gamefx.io", name: "DeepTrader", discord: "deeptrader", city: "İstanbul" },
+  { id: "user-demo", email: "gamefx_demo@gamefx.io", name: "GameFX_Demo", discord: "gamefx_demo", city: "İstanbul" },
+];
+
+/* İlanlar: [sellerId, serverId, category, title, itemName, icon, price, stock, unitLabel] */
+const LISTINGS = [
+  // GB satış ilanları (satıcılar)
+  ["user-sonteklif", "srv-atlas", "GB", "Gold Bar (GB) — ATLAS", "Gold Bar (GB)", "gb", 41.5, 850, "1 GB"],
+  ["user-bynogame", "srv-oracle", "GB", "Gold Bar (GB) — ORACLE", "Gold Bar (GB)", "gb", 42, 600, "1 GB"],
+  ["user-klasgame", "srv-luna", "GB", "Gold Bar (GB) — LUNA", "Gold Bar (GB)", "gb", 40.75, 400, "1 GB"],
+  ["user-oyunfor", "srv-carnac", "GB", "Gold Bar (GB) — CARNAC", "Gold Bar (GB)", "gb", 41.25, 500, "1 GB"],
+  ["user-kopazar", "srv-destan", "GB", "Gold Bar (GB) — DESTAN", "Gold Bar (GB)", "gb", 39.9, 300, "1 GB"],
+  ["user-bursagb", "srv-zerobirlesik", "GB", "Gold Bar (GB) — ZEROBİRLEŞİK", "Gold Bar (GB)", "gb", 40.5, 450, "1 GB"],
+  ["user-gamesatis", "srv-minark", "GB", "Gold Bar (GB) — MINARK", "Gold Bar (GB)", "gb", 41, 250, "1 GB"],
+  ["user-kabasakal", "srv-dryads", "GB", "Gold Bar (GB) — DRYADS", "Gold Bar (GB)", "gb", 40.2, 350, "1 GB"],
+  ["user-oyuneks", "srv-oreads", "GB", "Gold Bar (GB) — OREADS", "Gold Bar (GB)", "gb", 41.8, 200, "1 GB"],
+  ["user-sonteklif", "srv-gokturk", "GB", "Gold Bar (GB) — GÖKTÜRK", "Gold Bar (GB)", "gb", 29.5, 700, "1 GB"],
+  ["user-bynogame", "srv-ares", "GB", "Gold Bar (GB) — ARES", "Gold Bar (GB)", "gb", 30.25, 500, "1 GB"],
+  ["user-oyuneks", "srv-gordon", "GB", "Gold Bar (GB) — GORDON", "Gold Bar (GB)", "gb", 28.9, 300, "1 GB"],
+  ["user-klasgame", "srv-zenon", "GB", "Gold Bar (GB) — ZENON", "Gold Bar (GB)", "gb", 29.9, 400, "1 GB"],
+  // Knight Online eşyaları (oyuncular)
+  ["user-knightking", "srv-atlas", "ITEM", "+8 Enion Bow — ATLAS", "+8 Enion Bow", "bow", 21500, 1, "adet"],
+  ["user-goblinslayer", "srv-carnac", "ITEM", "+7 Lobo Hammer — CARNAC", "+7 Lobo Hammer", "hammer", 27000, 1, "adet"],
+  ["user-lyna", "srv-oracle", "ITEM", "Chitin Shield — ORACLE", "Chitin Shield", "shield", 60000, 1, "adet"],
+  ["user-deeptrader", "srv-luna", "ITEM", "Hepa's Iron Bow +8 — LUNA", "Hepa's Iron Bow +8", "bow", 42500, 1, "adet"],
+  ["user-knightking", "srv-destan", "ITEM", "+8 Smite Hammer — DESTAN", "+8 Smite Hammer", "hammer", 21500, 1, "adet"],
+  ["user-athenako", "srv-atlas", "ITEM", "Old Ring of Life — ATLAS", "Old Ring of Life", "ring", 3900, 3, "adet"],
+  ["user-goblinslayer", "srv-atlas", "PET", "Gryphon (Pet) — ATLAS", "Gryphon", "pet", 12000, 1, "adet"],
+  ["user-lyna", "srv-oracle", "PET", "Snowman (Pet) — ORACLE", "Snowman", "pet", 4500, 2, "adet"],
+  ["user-deeptrader", "srv-carnac", "ITEM", "+8 Gigantic Axe — CARNAC", "+8 Gigantic Axe", "axe", 26000, 1, "adet"],
+  ["user-knightking", "srv-minark", "ITEM", "Old Ring of Power — MINARK", "Old Ring of Power", "ring", 9800, 1, "adet"],
+  // Rise Online eşyaları
+  ["user-risebaron", "srv-gokturk", "ITEM", "Asedai Sword +9 — GÖKTÜRK", "Asedai Sword +9", "sword", 18000, 1, "adet"],
+  ["user-demo", "srv-ares", "ITEM", "Tarian Shield — ARES", "Tarian Shield", "shield", 22000, 1, "adet"],
+  ["user-risebaron", "srv-gordon", "ITEM", "Knight Blade — GORDON", "Knight Blade", "sword", 24000, 1, "adet"],
+  ["user-deeptrader", "srv-zenon", "ITEM", "Magic Ring — ZENON", "Magic Ring", "ring", 6200, 2, "adet"],
+  ["user-lyna", "srv-gokturk", "PET", "Phoenix Pet — GÖKTÜRK", "Phoenix Pet", "pet", 15000, 1, "adet"],
+  // Knight Cash
+  ["user-sonteklif", "srv-atlas", "KC", "Knight Cash 100 KC — ATLAS", "Knight Cash (100 KC)", "kc", 205, 40, "100 KC paketi"],
+  ["user-bynogame", "srv-oracle", "KC", "Knight Cash 500 KC — ORACLE", "Knight Cash (500 KC)", "kc", 990, 12, "500 KC paketi"],
+  ["user-klasgame", "srv-luna", "KC", "Knight Cash 100 KC — LUNA", "Knight Cash (100 KC)", "kc", 198, 25, "100 KC paketi"],
+];
+
+const serverGame = Object.fromEntries(SERVERS.map((s) => [s.id, s.gameId]));
+
+/* deterministic pseudo-random (LCG) */
+function lcg(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (Math.imul(a, 1664525) + 1013904223) >>> 0;
+    return a / 4294967296;
+  };
+}
+
+function iso(daysAgo, hoursAgo = 0) {
+  return new Date(Date.now() - daysAgo * 86400000 - hoursAgo * 3600000).toISOString();
+}
+
+async function runSeed(client) {
+  await client.executeMultiple(`
+    DROP TABLE IF EXISTS reviews;
+    DROP TABLE IF EXISTS messages;
+    DROP TABLE IF EXISTS orders;
+    DROP TABLE IF EXISTS favorites;
+    DROP TABLE IF EXISTS gb_quotes;
+    DROP TABLE IF EXISTS listings;
+    DROP TABLE IF EXISTS price_points;
+    DROP TABLE IF EXISTS holdings;
+    DROP TABLE IF EXISTS trades;
+    DROP TABLE IF EXISTS watchlist;
+    DROP TABLE IF EXISTS assets;
+    DROP TABLE IF EXISTS users;
+    DROP TABLE IF EXISTS servers;
+    DROP TABLE IF EXISTS games;
+  `);
+  await client.executeMultiple(SCHEMA_SQL);
+
+  const exec = (sql, args) => client.execute({ sql, args });
+
+  for (const g of GAMES) {
+    await exec("INSERT INTO games (id, slug, name, short, color) VALUES (?, ?, ?, ?, ?)", [g.id, g.slug, g.name, g.short, g.color]);
+  }
+  for (const s of SERVERS) {
+    await exec("INSERT INTO servers (id, slug, name, game_id) VALUES (?, ?, ?, ?)", [
+      s.id,
+      s.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      s.name,
+      s.gameId,
+    ]);
+  }
+  for (const u of [...SELLERS, ...PLAYERS]) {
+    await exec(
+      "INSERT INTO users (id, email, name, password_hash, discord, whatsapp, city, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      [u.id, u.email, u.name, DEMO_HASH, u.discord, "0555 000 0" + u.id.length + u.id.charCodeAt(2) % 10 + u.id.charCodeAt(3) % 10, u.city, iso(120, u.id.length)]
+    );
+  }
+
+  let li = 0;
+  for (const [sellerId, serverId, category, title, itemName, icon, price, stock, unitLabel] of LISTINGS) {
+    li++;
+    await exec(
+      `INSERT INTO listings (id, seller_id, game_id, server_id, category, title, item_name, icon, price, stock, unit_label, description, contact_discord, status, views, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)`,
+      [
+        "lst-" + li,
+        sellerId,
+        serverGame[serverId],
+        serverId,
+        category,
+        title,
+        itemName,
+        icon,
+        price,
+        stock,
+        unitLabel,
+        "Temiz teslimat, hızlı iletişim. Detaylar için mesajlaşın.",
+        null,
+        40 + ((li * 37) % 900),
+        iso(Math.floor(li / 4), li % 24),
+        iso(Math.floor(li / 4), li % 24),
+      ]
+    );
+  }
+
+  /* GB teklif tahtası: satıcıların alış/satış teklifleri */
+  const rng = lcg(987654321);
+  const koSellers = SERVERS.filter((s) => s.gameId === "game-ko");
+  const roSellers = SERVERS.filter((s) => s.gameId === "game-ro");
+  const sellerPool = SELLERS.map((s) => s.id);
+  let qi = 0;
+  const quoteFor = async (server, base, count) => {
+    const start = Math.floor(rng() * sellerPool.length);
+    for (let k = 0; k < count; k++) {
+      const sellerId = sellerPool[(start + k * 3) % sellerPool.length];
+      const sell = Math.round((base + (rng() - 0.4) * 3.2) * 100) / 100;
+      const buy = Math.round((sell - 1.5 - rng() * 2.2) * 100) / 100;
+      qi++;
+      await exec(
+        "INSERT INTO gb_quotes (id, seller_id, game_id, server_id, buy_price, sell_price, stock, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ["q-" + qi, sellerId, server.gameId, server.id, buy, sell, 100 + Math.floor(rng() * 800), iso(0, qi % 20), iso(6, qi % 20)]
+      );
+    }
+  };
+  for (const s of koSellers) await quoteFor(s, 41, 3);
+  for (const s of roSellers) await quoteFor(s, 29.5, 2);
+
+  /* Demo geçmiş: tamamlanmış siparişler + yorumlar + mesajlar */
+  const orders = [
+    // [id, listingId, buyer, seller, qty, status, daysAgo]
+    ["ord-1", "lst-1", "user-knightking", "user-sonteklif", 100, "COMPLETED", 5],
+    ["ord-2", "lst-14", "user-lyna", "user-knightking", 1, "COMPLETED", 3],
+    ["ord-3", "lst-24", "user-deeptrader", "user-risebaron", 1, "COMPLETED", 2],
+    ["ord-4", "lst-16", "user-goblinslayer", "user-lyna", 1, "PENDING", 0],
+  ];
+  const listingPrice = Object.fromEntries(LISTINGS.map((l, i) => ["lst-" + (i + 1), l[6]]));
+  for (const [id, listingId, buyerId, sellerId, qty, status, daysAgo] of orders) {
+    const unit = listingPrice[listingId];
+    await exec(
+      "INSERT INTO orders (id, listing_id, buyer_id, seller_id, qty, unit_price, total, status, buyer_note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [id, listingId, buyerId, sellerId, qty, unit, Math.round(qty * unit * 100) / 100, status, "Merhaba, ilan için yazıyorum.", iso(daysAgo, 3), iso(daysAgo, 2)]
+    );
+  }
+  const reviews = [
+    ["rev-1", "ord-1", "user-knightking", "user-sonteklif", 5, "GB'ler 5 dakikada teslim edildi, sorunsuz."],
+    ["rev-2", "ord-2", "user-lyna", "user-knightking", 4, "Yayın temizdi, iletişim hızlıydı."],
+    ["rev-3", "ord-3", "user-deeptrader", "user-risebaron", 5, "Güvenilir satıcı, tavsiye ederim."],
+  ];
+  for (const r of reviews) {
+    await exec("INSERT INTO reviews (id, order_id, buyer_id, seller_id, rating, comment, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", [...r, iso(2, 5)]);
+  }
+  const messages = [
+    ["msg-1", "ord-1", "user-knightking", "Merhaba, 100 GB alım için sipariş oluşturdum."],
+    ["msg-2", "ord-1", "user-sonteklif", "Merhaba, GC'ye geçtim bile. İyi oyunlar!"],
+  ];
+  for (const m of messages) {
+    await exec("INSERT INTO messages (id, order_id, sender_id, body, created_at) VALUES (?, ?, ?, ?, ?)", [...m, iso(5, 2)]);
+  }
+  await exec("INSERT INTO favorites (id, user_id, listing_id, created_at) VALUES (?, ?, ?, ?)", ["fav-1", "user-demo", "lst-14", iso(1, 4)]);
+  await exec("INSERT INTO favorites (id, user_id, listing_id, created_at) VALUES (?, ?, ?, ?)", ["fav-2", "user-demo", "lst-1", iso(1, 3)]);
+}
+
+module.exports = { SCHEMA_SQL, runSeed, DEMO_HASH };

@@ -50,7 +50,7 @@ GameFX seed verisinde sunucu adlarının kısa biçimi (ATLAS, ORACLE, ...) kull
 - `Chitin Shield` — ORACLE — 60.000 ₺
 - `Hepa's Iron Bow +8` — 42.500 ₺
 
-Bu fiyatlar, seed verisindeki varlıkların `basePrice` referansları olarak alınmıştır.
+Bu fiyatlar, seed verisindeki demo ilanların fiyat referansları olarak alınmıştır.
 
 ## 5. GameFX'e Dönüşüm
 
@@ -58,15 +58,19 @@ Bu fiyatlar, seed verisindeki varlıkların `basePrice` referansları olarak al�
 |---|---|
 | Oyun | `games` tablosu (Knight Online, Rise Online) |
 | Sunucu | `servers` tablosu |
-| GB / eşya ilanı | `assets` tablosu (symbol: `KO-ATLAS-GB`) |
-| Günlük fiyat değişimi | `basePrice` vs `price` (24s değişim %) |
-| Fiyat geçmişi grafiği | `price_points` tablosu |
-| Satıcı fiyatları | Simülasyon motoru (her 3 sn tick) |
-| Kullanıcı işlemleri | `trades`, `holdings`, `users.cash` |
+| GB / eşya ilanı | `listings` tablosu (kullanıcı ilanları: başlık, fiyat ₺, stok, satıcı) |
+| Satıcı alış/satış fiyatları | `gb_quotes` tablosu → GB Borsası tahtası (en iyi alış/satış, makas) |
+| Oyuncu pazarı | `orders` (sipariş akışı), `messages` (taraflar arası mesajlaşma), `reviews` (satıcı puanı) |
+| Satıcı kaynakları | Kayıtlı kullanıcılar (demo seed'inde gözlemlenen satıcı adlarıyla hesaplar) |
+
+> Not: GameFX'in ilk sürümünde fiyatlar bir simülasyon motoruyla türetiliyordu.
+> Kullanıcı geri bildirimiyle bu kaldırıldı; tahta ve ilanlar artık gerçek
+> kullanıcı girişlerine dayanır. Seed verisindeki fiyatlar/ilanlar yalnızca
+> ilk kurulum demosudur.
 
 ## 6. Telif Notu
 
 - enucuzgb.com'a ait logo, ikon, ekran görüntüsü veya metin içeriği projede **bulunmaz**.
 - İkonlar uygulama içi basit SVG yollarıdır (`src/components/AssetIcon.tsx`).
 - Oyun/item adları ve fiyatlar olgusal veridir; ticari marka sahiplerine aittir.
-  GameFX bir hayran/egitim simülasyonudur ve oyun şirketleriyle bağlantılı değildir.
+  GameFX bir hayran projesidir ve oyun şirketleriyle bağlantılı değildir.

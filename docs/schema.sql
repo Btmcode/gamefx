@@ -1,13 +1,14 @@
--- GameFX — Production (PostgreSQL) DDL
--- The app runs locally on SQLite via Node's built-in node:sqlite (src/lib/db.ts).
--- This file mirrors the same schema for a Postgres deployment.
+-- GameFX — Production DDL (PostgreSQL uyumlu; uygulama yerel/Vercel demo'da
+-- libsql/SQLite ile aynı şemayı kullanır: scripts/seedData.js -> SCHEMA_SQL)
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
-  cash DOUBLE PRECISION NOT NULL DEFAULT 100000,
+  discord TEXT,
+  whatsapp TEXT,
+  city TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -26,53 +27,81 @@ CREATE TABLE IF NOT EXISTS servers (
   game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS assets (
+CREATE TABLE IF NOT EXISTS listings (
   id TEXT PRIMARY KEY,
-  symbol TEXT UNIQUE NOT NULL,
-  name TEXT NOT NULL,
-  kind TEXT NOT NULL,
-  icon TEXT NOT NULL DEFAULT 'item',
+  seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
   server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
-  base_price DOUBLE PRECISION NOT NULL,
+  category TEXT NOT NULL DEFAULT 'ITEM',
+  title TEXT NOT NULL,
+  item_name TEXT NOT NULL,
+  icon TEXT NOT NULL DEFAULT 'item',
   price DOUBLE PRECISION NOT NULL,
-  prev_price DOUBLE PRECISION NOT NULL,
-  volume DOUBLE PRECISION NOT NULL DEFAULT 0,
+  stock DOUBLE PRECISION NOT NULL DEFAULT 1,
+  unit_label TEXT NOT NULL DEFAULT 'adet',
+  description TEXT,
+  contact_discord TEXT,
+  contact_whatsapp TEXT,
+  status TEXT NOT NULL DEFAULT 'ACTIVE',
+  views INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS idx_listings_status_created ON listings(status, created_at DESC);
 
-CREATE TABLE IF NOT EXISTS price_points (
+CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY,
-  asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
-  price DOUBLE PRECISION NOT NULL,
-  t TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS idx_pp_asset_t ON price_points(asset_id, t);
-
-CREATE TABLE IF NOT EXISTS holdings (
-  id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+  buyer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   qty DOUBLE PRECISION NOT NULL,
-  avg_price DOUBLE PRECISION NOT NULL,
-  UNIQUE(user_id, asset_id)
-);
-
-CREATE TABLE IF NOT EXISTS trades (
-  id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
-  side TEXT NOT NULL,
-  qty DOUBLE PRECISION NOT NULL,
-  price DOUBLE PRECISION NOT NULL,
+  unit_price DOUBLE PRECISION NOT NULL,
   total DOUBLE PRECISION NOT NULL,
-  t TIMESTAMPTZ NOT NULL DEFAULT now()
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  buyer_note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS idx_trades_user_t ON trades(user_id, t);
+CREATE INDEX IF NOT EXISTS idx_orders_buyer ON orders(buyer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_seller ON orders(seller_id, created_at DESC);
 
-CREATE TABLE IF NOT EXISTS watchlist (
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_messages_order ON messages(order_id, created_at ASC);
+
+CREATE TABLE IF NOT EXISTS favorites (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
-  UNIQUE(user_id, asset_id)
+  listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(user_id, listing_id)
+);
+
+CREATE TABLE IF NOT EXISTS gb_quotes (
+  id TEXT PRIMARY KEY,
+  seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+  buy_price DOUBLE PRECISION NOT NULL,
+  sell_price DOUBLE PRECISION NOT NULL,
+  stock DOUBLE PRECISION NOT NULL DEFAULT 0,
+  note TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(seller_id, game_id, server_id)
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id TEXT PRIMARY KEY,
+  order_id TEXT UNIQUE NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  buyer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL,
+  comment TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

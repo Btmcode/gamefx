@@ -12,7 +12,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "E-posta ve şifre gerekli." }, { status: 400 });
   }
 
-  const user = getUserByEmail(email);
+  const user = await getUserByEmail(email);
   if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
     return NextResponse.json({ error: "E-posta veya şifre hatalı." }, { status: 401 });
   }

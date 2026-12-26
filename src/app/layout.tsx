@@ -18,11 +18,14 @@ export default async function RootLayout({
   return (
     <html lang="tr">
       <body>
-        <Header user={session ? { name: session.name, email: session.email } : null} />
+        <Header user={session ? { uid: session.uid, name: session.name, email: session.email } : null} />
         <main className="mx-auto max-w-7xl px-4 pb-16 pt-6">{children}</main>
-        <footer className="border-t border-edge py-6 text-center text-xs text-muted">
-          GameFX bir eğitim/simülasyon projesidir. Enucuzgb.com tersine mühendislik
-          analiziyle türetilmiştir; gerçek oyun şirketleriyle bağlantılı değildir.
+        <footer className="border-t border-edge py-6 text-center text-xs leading-relaxed text-muted">
+          GameFX oyuncular arası bir pazar yeridir; alışverişler alıcı ve satıcı arasında
+          gerçekleşir. Teslim almadan önce satıcıyla mesajlaşarak teyit edin, kişisel
+          bilgilerinizi paylaşmayın.
+          <span className="mx-1">·</span>
+          Enucuzgb.com tersine mühendislik analiziyle türetilmiştir; oyun şirketleriyle bağlantılı değildir.
         </footer>
       </body>
     </html>

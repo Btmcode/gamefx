@@ -6,18 +6,18 @@ import { useRouter } from "next/navigation";
 export default function Header({
   user,
 }: {
-  user: { name: string; email: string } | null;
+  user: { uid: string; name: string; email: string } | null;
 }) {
   const router = useRouter();
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/piyasa");
+    router.push("/");
     router.refresh();
   }
 
   const linkCls =
-    "rounded-md px-3 py-1.5 text-sm font-medium text-slate-300 transition hover:bg-panel hover:text-white";
+    "rounded-md px-3 py-1.5 text-sm font-medium text-slate-300 transition hover:bg-panel hover:text-white whitespace-nowrap";
 
   return (
     <header className="sticky top-0 z-40 border-b border-edge bg-bg/90 backdrop-blur">
@@ -30,38 +30,54 @@ export default function Header({
             <span className="text-lg font-bold tracking-tight">
               Game<span className="text-brand">FX</span>
             </span>
-            <span className="hidden rounded-full border border-edge px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted sm:inline">
-              Borsa Simülasyonu
+            <span className="hidden rounded-full border border-edge px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted lg:inline">
+              Oyun Pazarı
             </span>
           </Link>
           <nav className="hidden items-center gap-1 md:flex">
-            <Link href="/piyasa" className={linkCls}>
-              Piyasa
+            <Link href="/pazar" className={linkCls}>
+              Pazar
             </Link>
-            <Link href="/portfoy" className={linkCls}>
-              Portföyüm
+            <Link href="/borsa" className={linkCls}>
+              GB Borsası
             </Link>
-            <Link href="/liderlik" className={linkCls}>
-              Liderlik
-            </Link>
+            {user && (
+              <>
+                <Link href="/siparisler" className={linkCls}>
+                  Siparişlerim
+                </Link>
+                <Link href="/ilanlarim" className={linkCls}>
+                  İlanlarım
+                </Link>
+                <Link href="/favoriler" className={linkCls}>
+                  Favorilerim
+                </Link>
+              </>
+            )}
           </nav>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="hidden items-center gap-1.5 rounded-md border border-edge px-2.5 py-1 text-xs text-muted sm:flex">
-            <span className="h-2 w-2 animate-pulse2 rounded-full bg-up" />
-            Canlı
-          </span>
+          <Link
+            href={user ? "/ilan-ver" : "/giris?next=/ilan-ver"}
+            className="rounded-md bg-brand px-3.5 py-1.5 text-sm font-semibold text-bg transition hover:brightness-110"
+          >
+            + İlan Ver
+          </Link>
           {user ? (
             <>
-              <span className="hidden text-sm text-slate-300 md:inline">
-                Merhaba, <span className="font-semibold text-white">{user.name}</span>
-              </span>
+              <Link
+                href={`/satici/${user.uid}`}
+                className="hidden text-sm text-slate-300 hover:text-white md:inline"
+                title="Profilim"
+              >
+                <span className="font-semibold">{user.name}</span>
+              </Link>
               <button
                 onClick={logout}
                 className="rounded-md border border-edge px-3 py-1.5 text-sm font-medium text-slate-300 transition hover:bg-panel hover:text-white"
               >
-                Çıkış Yap
+                Çıkış
               </button>
             </>
           ) : (
@@ -71,7 +87,7 @@ export default function Header({
               </Link>
               <Link
                 href="/kayit"
-                className="rounded-md bg-brand px-3.5 py-1.5 text-sm font-semibold text-bg transition hover:brightness-110"
+                className="rounded-md border border-edge px-3 py-1.5 text-sm font-medium text-white transition hover:bg-panel"
               >
                 Kayıt Ol
               </Link>
@@ -79,6 +95,17 @@ export default function Header({
           )}
         </div>
       </div>
+      <nav className="flex gap-1 overflow-x-auto border-t border-edge px-4 py-1.5 md:hidden">
+        <Link href="/pazar" className={linkCls}>Pazar</Link>
+        <Link href="/borsa" className={linkCls}>GB Borsası</Link>
+        {user && (
+          <>
+            <Link href="/siparisler" className={linkCls}>Siparişlerim</Link>
+            <Link href="/ilanlarim" className={linkCls}>İlanlarım</Link>
+            <Link href="/favoriler" className={linkCls}>Favorilerim</Link>
+          </>
+        )}
+      </nav>
     </header>
   );
 }

@@ -9,6 +9,9 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [discord, setDiscord] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [city, setCity] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -20,13 +23,20 @@ export default function RegisterPage() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+          discord: discord.trim() || undefined,
+          whatsapp: whatsapp.trim() || undefined,
+          city: city.trim() || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Kayıt başarısız.");
       } else {
-        router.push("/portfoy");
+        router.push("/ilanlarim");
         router.refresh();
       }
     } catch {
@@ -43,7 +53,7 @@ export default function RegisterPage() {
     <div className="mx-auto max-w-md pt-10">
       <h1 className="mb-2 text-center text-2xl font-black">Kayıt Ol</h1>
       <p className="mb-6 text-center text-sm text-muted">
-        100.000 ₺ sanal bakiye ile borsaya başla.
+        Hesabını oluştur, ilan vermeye ve alışverişe başla.
       </p>
       <div className="rounded-2xl border border-edge bg-panel p-6">
         <form onSubmit={submit} className="space-y-4">
@@ -80,6 +90,43 @@ export default function RegisterPage() {
               placeholder="En az 6 karakter"
               className={inputCls}
             />
+          </div>
+          <div className="border-t border-edge pt-4">
+            <p className="mb-3 text-xs text-muted">
+              İletişim bilgileri (isteğe bağlı) — ilanlarınızda alıcılara görünür, güven artırır.
+            </p>
+            <div className="space-y-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-300">Discord kullanıcı adı</label>
+                <input
+                  type="text"
+                  value={discord}
+                  onChange={(e) => setDiscord(e.target.value)}
+                  placeholder="kullanici.adi"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-300">WhatsApp numarası</label>
+                <input
+                  type="text"
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(e.target.value)}
+                  placeholder="05xx xxx xx xx"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-300">Şehir</label>
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="İstanbul"
+                  className={inputCls}
+                />
+              </div>
+            </div>
           </div>
           {error && (
             <p className="rounded-lg border border-down/40 bg-down/10 px-3 py-2 text-sm text-down">{error}</p>

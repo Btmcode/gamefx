@@ -7,7 +7,7 @@ import Link from "next/link";
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") || "/portfoy";
+  const next = params.get("next") || "/siparisler";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -81,8 +81,11 @@ function LoginForm() {
         </Link>
       </p>
       <div className="rounded-lg border border-edge bg-bg px-3 py-2 text-center text-xs text-muted">
-        Demo hesap: <span className="font-mono text-slate-200">gamefx_demo@gamefx.io</span> /{" "}
-        <span className="font-mono text-slate-200">demo1234</span>
+        Demo hesaplar (şifre: <span className="font-mono text-slate-200">demo1234</span>)
+        <br />
+        Alıcı: <span className="font-mono text-slate-200">gamefx_demo@gamefx.io</span>
+        <br />
+        Satıcı: <span className="font-mono text-slate-200">sonteklif@gamefx.io</span>
       </div>
     </form>
   );

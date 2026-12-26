@@ -2,7 +2,7 @@
   "name": "gamefx",
   "version": "0.1.0",
   "private": true,
-  "description": "GameFX - Online oyun borsası (trading simülasyonu). enucuzgb.com tersine mühendislik referansıyla geliştirildi.",
+  "description": "GameFX - Online oyun pazarı ve GB borsası: ilanlar, siparişler, satıcı teklif tahtası. enucuzgb.com tersine mühendislik referansıyla geliştirildi.",
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "next build",
@@ -12,11 +12,11 @@
     "setup": "node scripts/seed.cjs"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "bcryptjs": "^2.4.3",
     "next": "14.2.18",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "recharts": "^2.13.3"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

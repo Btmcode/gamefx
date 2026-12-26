@@ -69,6 +69,23 @@ Demo hesaplar (şifre: `demo1234`): `gamefx_demo@gamefx.io` (alıcı),
 
 PostgreSQL şeması [`docs/schema.sql`](docs/schema.sql) içinde hazırdır.
 
+## Canlı Fiyatlar (EnUcuzGB API)
+
+EnUcuzGB'nin resmi **Fiyat Geçmişi API v1**'i (`/api/v1/prices/current`,
+`/prices/compare`, `/catalog/*`) GameFX'e opsiyonel olarak bağlanabilir:
+
+1. enucuzgb.com'da hesap açın ve API erişimi için site ekibiyle iletişime geçin
+   (anahtarlar herkese açık formla verilmiyor; seçilmiş hesaplara elle açılıyor).
+2. Anahtarı **yalnızca sunucu tarafında** tanımlayın:
+   `ENUCUZGB_API_KEY=...` (Vercel > Settings > Environment Variables).
+   Anahtarı tarayıcıya veya GitHub'a asla koymayın.
+3. `/borsa` sayfası canlı tahtayı ve kaynak karşılaştırmasını gösterir
+   (30 sn önbellek, plan limitleri: Basic 15/dk).
+
+Anahtar tanımlı değilse `/borsa` GameFX kullanıcılarının teklifleriyle çalışır.
+Ayrıntılar: [`src/lib/enucuzgb.ts`](src/lib/enucuzgb.ts) ve
+[`docs/reverse-engineering-enucuzgb.md`](docs/reverse-engineering-enucuzgb.md) §7.
+
 ## Sayfalar & API
 
 | Rota | Açıklama |

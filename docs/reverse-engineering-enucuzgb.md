@@ -74,3 +74,25 @@ Bu fiyatlar, seed verisindeki demo ilanların fiyat referansları olarak alınm�
 - İkonlar uygulama içi basit SVG yollarıdır (`src/components/AssetIcon.tsx`).
 - Oyun/item adları ve fiyatlar olgusal veridir; ticari marka sahiplerine aittir.
   GameFX bir hayran projesidir ve oyun şirketleriyle bağlantılı değildir.
+
+## 7. Resmi API İncelemesi (2026-12-26)
+
+EnUcuzGB'nin herkese açık dokümante bir REST API'si vardır
+(`https://www.enucuzgb.com/api/docs/`):
+
+- **API v1 (Fiyat Geçmişi):** `GET /api/v1/prices/current`, `/prices/compare`,
+  `/prices/history`, `/prices/stats`, `/catalog/games|servers|sources`.
+  Oyun kodları: `knight`, `rise`, `risemobile`. Fiyatlar `*_price_int / 10000`
+  (TRY) olarak da döner; `status=1` ve null olmayan fiyatlar kullanılmalıdır.
+  Collector veriyi ~30 sn'de bir günceller.
+- **API v2 (Canlı Pazar/USKO):** `/api/v2/items`, `/market/live`, `/market/history`.
+- **Kimlik:** `X-API-Key` başlığı zorunlu; anahtarsız istek `401` döner.
+  Anahtar herkese açık bir formla verilmiyor — EnUcuzGB ekibi seçilmiş
+  hesaplara elle açıyor (ücretli planlar: Basic 15, Pro 120, Enterprise
+  300 istek/dk; v1+v2 aynı sayaca girer). Doküman, anahtarın yalnızca
+  sunucu tarafında kullanılmasını ve sonuçların ~30 sn önbelleğe alınmasını öneriyor.
+
+GameFX entegrasyonu bu kurallara uygun tasarlandı (`src/lib/enucuzgb.ts`):
+anahtar yalnızca sunucu env'inde (`ENUCUZGB_API_KEY`) tutulur, yanıtlar 30 sn
+önbelleklenir, kaynak logoları (`image_url`) kullanılmaz — yalnızca kaynak adı
+ve fiyat gösterilir. Anahtar yoksa `/borsa` GameFX kullanıcı teklifleriyle çalışır.

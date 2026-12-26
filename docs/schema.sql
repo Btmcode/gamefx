@@ -119,3 +119,18 @@ CREATE TABLE IF NOT EXISTS reviews (
   comment TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Kaynak satıcılardan doğrudan çekilen canlı GB fiyatları (src/lib/collector.ts).
+-- buy_price/sell_price 1 GB başına TRY; en az biri dolu olmalı (uygulama katmanı).
+CREATE TABLE IF NOT EXISTS source_quotes (
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  source_name TEXT NOT NULL,
+  game_slug TEXT NOT NULL,
+  server_name TEXT NOT NULL,
+  buy_price DOUBLE PRECISION,
+  sell_price DOUBLE PRECISION,
+  source_url TEXT,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(source, game_slug, server_name)
+);

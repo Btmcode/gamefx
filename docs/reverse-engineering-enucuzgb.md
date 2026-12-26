@@ -96,3 +96,50 @@ GameFX entegrasyonu bu kurallara uygun tasarlandı (`src/lib/enucuzgb.ts`):
 anahtar yalnızca sunucu env'inde (`ENUCUZGB_API_KEY`) tutulur, yanıtlar 30 sn
 önbelleklenir, kaynak logoları (`image_url`) kullanılmaz — yalnızca kaynak adı
 ve fiyat gösterilir. Anahtar yoksa `/borsa` GameFX kullanıcı teklifleriyle çalışır.
+
+## 8. Veri Kaynağı Mimarisi ve Bağımsız Toplama Yolu (2026-12-26)
+
+### 8.1 EnUcuzGB veriyi nasıl alıyor?
+
+- **GB fiyatları (v1):** EnUcuzGB bir toplayıcıdır; fiyatları kendisi üretmez.
+  Kaynak satıcı sitelerinden (özel anlaşmalı/"kaynak" statülü firmalar) ~30 sn'de
+  bir çeker (API'deki `source_refreshed_at` alanı bunu doğrular) ve kendi
+  veritabanında birleştirir. Aynı modeli kullanan başka toplayıcılar da mevcut
+  (KoUcuzGB, GB Takip, gbhesap) — hepsi aynı satıcı evrenini izler.
+- **Canlı Pazar (v2):** `USKO_MERCHANT` kaynağı oyun içindeki pazarcıları tarar
+  (item, tüccar adı, kanal, `pos_x/pos_z` koordinatları bunu gösteriyor):
+  bu, oyun istemcisi/bot gerektirir. Aynı yolu izlemek oyun ToS'unu ihlal eder
+  ve pratik değildir → GameFX bu katmanı kopyalamaz (yalnızca resmî v2 API
+  anahtarı varsa kullanılır).
+
+### 8.2 Kaynak satıcı evreni (gözlemlendi)
+
+| Satıcı | Alan adı | Fiyat sayfası biçimi | Çekilebilir mi? |
+|---|---|---|---|
+| SonTeklif | sonteklif.com | E-ticaret ürün kartları; anonim çekimde USD fiyat | Ertelendi (USD çeviri + ürün bazlı sayfalar) |
+| KoPazar | kopazar.com | Temiz fiyat tablosu (1M/10M) | **HAYIR** — robots.txt bildirimi toplu fiyat çıkarımını yasaklıyor |
+| ByNoGame | bynogame.com | Kategori kartları: satış ₺ + "₺'den Bize Sat" alış (10M) | Evet (robots: Allow) |
+| OyunEks | oyuneks.com | Kategori kartları: SELL/BUY ₺ (1M/10M) | Evet (robots: Allow, Content-Signal açık) |
+| KlasGame | klasgame.com | /goldbar hub tablosu (Alış/Satış ₺, 1M) + KO kategori (yalnız satış) | Evet (robots: Allow) |
+
+### 8.3 GameFX'in bağımsız toplama yolu (`src/lib/collector.ts`)
+
+EnUcuzGB'ye hiç ihtiyaç duymadan aynı yöntem: satıcıların **herkese açık**
+fiyat sayfaları sunucuda 5 dk'da bir çekilir, 1 GB başına TRY'ye normalize
+edilir (çarpan = 100 / birimM; birim 1M/10M/100M olabilir) ve `source_quotes`
+tablosuna yazılır. `/borsa` bu değerleri "Kaynaklardan Canlı Fiyatlar" olarak
+gösterir. Kurallar:
+
+- Dürüst User-Agent (`GameFX-Borsa/1.0`), 10 sn timeout, hata durumunda ısrar yok;
+  son başarılı değerler DB'de saklanır.
+- **KoPazar bilinçli olarak hariçtir** (robots.txt yasağı). İstemediği bilinen
+  hiçbir kaynaktan veri çekilmez.
+- OyunEks etiket tuzağı: kartlardaki **SELL = satıcının alış teklifi**,
+  **BUY = satıcının satış teklifidir** (ziyaretçi perspektifi). Doğrulama
+  (alış < satış) ters eşlemeyi yakalar.
+- Kill-switch: `EXTERNAL_SOURCES_DISABLED=1`.
+- Parser testleri: `scripts/test-collector.ts` (gözlemlenen kart metinleriyle).
+
+Katman sırası: EnUcuzGB resmî API (anahtar varsa) → kaynak toplayıcı →
+GameFX kullanıcı teklifleri. Her katman bağımsız çalışır; biri eksikse
+diğerleri devreye girer.

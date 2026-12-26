@@ -3,6 +3,8 @@ import { listGamesWithServers, getQuoteBoard, listQuotes } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { fmtTRY, fmtNum } from "@/lib/format";
 import { hasLivePrices, fetchLiveBoard, fetchLiveCompare, type LiveBoardRow, type LiveQuote } from "@/lib/enucuzgb";
+import { listSourceQuotes, type SourceQuoteRow } from "@/lib/db";
+import { refreshExternalQuotesIfStale } from "@/lib/collector";
 import QuoteForm from "@/components/QuoteForm";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +53,29 @@ export default async function BorsaPage({
     if (game && server) liveCompare = await fetchLiveCompare(game, server);
   }
 
+  /* Kaynak satıcılardan doğrudan canlı fiyatlar (enucuzgb yok; bkz. collector.ts).
+     Bayatsa çeker (5 dk tazeleme), sonra DB'deki son değerleri okur. */
+  await refreshExternalQuotesIfStale().catch(() => undefined);
+  const sourceQuotesAll = await listSourceQuotes();
+  const sourceQuotes = sourceQuotesAll.filter(
+    (q) => (!game || q.gameSlug === game) && (!server || q.serverName === server)
+  );
+  const sourceGroups = new Map<string, SourceQuoteRow[]>();
+  for (const q of sourceQuotes) {
+    const arr = sourceGroups.get(q.gameSlug) ?? [];
+    arr.push(q);
+    sourceGroups.set(q.gameSlug, arr);
+  }
+  const bestByServer = new Map<string, { buy: number | null; sell: number | null }>();
+  for (const q of sourceQuotes) {
+    const key = `${q.gameSlug}|${q.serverName}`;
+    const cur = bestByServer.get(key) ?? { buy: null, sell: null };
+    if (q.buyPrice != null) cur.buy = cur.buy == null ? q.buyPrice : Math.max(cur.buy, q.buyPrice);
+    if (q.sellPrice != null) cur.sell = cur.sell == null ? q.sellPrice : Math.min(cur.sell, q.sellPrice);
+    bestByServer.set(key, cur);
+  }
+  const gameNameBySlug = new Map(games.map((g) => [g.slug, g.name]));
+
   const inputCls =
     "rounded-lg border border-edge bg-panel px-3 py-2 text-sm text-white focus:border-brand focus:outline-none";
 
@@ -78,7 +103,7 @@ export default async function BorsaPage({
       ) : (
         <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
           Canlı EnUcuzGB fiyatları şu an kapalı: sunucuda <span className="font-mono">ENUCUZGB_API_KEY</span> tanımlı
-          değil. Aşağıda GameFX kullanıcılarının teklifleri gösteriliyor.
+          değil. Aşağıda kaynak satıcıların canlı fiyatları ve GameFX kullanıcı teklifleri gösteriliyor.
         </div>
       )}
 
@@ -198,6 +223,80 @@ export default async function BorsaPage({
           aşağıdaki kullanıcı teklifleri geçerlidir.
         </p>
       )}
+
+      <section>
+        <h2 className="mb-1 text-lg font-bold">
+          Kaynaklardan Canlı Fiyatlar{" "}
+          <span className="text-sm font-medium text-muted">(ByNoGame · OyunEks · KlasGame — doğrudan satıcı sitelerinden)</span>
+        </h2>
+        <p className="mb-3 max-w-2xl text-xs text-muted">
+          Fiyatlar kaynak satıcıların herkese açık sayfalarından sunucuda çekilir ve 1 GB başına
+          ₺ olarak gösterilir. EnUcuzGB kullanılmaz. Son çekim zamanı her satırda yazar;
+          fiyatlar son 5 dakikanın değerleridir, alışveriş öncesi kaynak siteden teyit edin.
+        </p>
+        {sourceQuotes.length === 0 ? (
+          <p className="rounded-xl border border-edge bg-panel px-4 py-3 text-sm text-muted">
+            Kaynak satıcı fiyatları şu an çekilemiyor (kaynak siteler yanıt vermiyor olabilir).
+            Başarılı bir çekim gerçekleştiğinde canlı fiyatlar burada görünecek; aşağıdaki
+            kullanıcı teklifleri geçerlidir.
+          </p>
+        ) : (
+          [...sourceGroups.entries()].map(([slug, rows]) => (
+            <div key={slug} className="mb-4">
+              <h3 className="mb-2 text-sm font-bold text-slate-200">{gameNameBySlug.get(slug) ?? slug}</h3>
+              <div className="overflow-x-auto rounded-xl border border-edge">
+                <table className="w-full min-w-[760px] text-sm">
+                  <thead className="bg-panel text-left text-xs uppercase tracking-wide text-muted">
+                    <tr>
+                      <th className="px-4 py-3">Sunucu</th>
+                      <th className="px-4 py-3">Kaynak</th>
+                      <th className="px-4 py-3 text-right">Alış (₺/GB)</th>
+                      <th className="px-4 py-3 text-right">Satış (₺/GB)</th>
+                      <th className="px-4 py-3 text-right">Son Çekim</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((q) => {
+                      const best = bestByServer.get(`${q.gameSlug}|${q.serverName}`);
+                      const isBestBuy = q.buyPrice != null && best?.buy === q.buyPrice;
+                      const isBestSell = q.sellPrice != null && best?.sell === q.sellPrice;
+                      return (
+                        <tr key={q.source + q.serverName} className="border-t border-edge hover:bg-panel/60">
+                          <td className="px-4 py-2.5 font-semibold">{q.serverName}</td>
+                          <td className="px-4 py-2.5">
+                            {q.sourceUrl ? (
+                              <a href={q.sourceUrl} target="_blank" rel="noreferrer" className="font-medium text-slate-200 hover:text-brand">
+                                {q.sourceName} ↗
+                              </a>
+                            ) : (
+                              <span className="font-medium text-slate-200">{q.sourceName}</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-mono text-down">
+                            {q.buyPrice != null ? fmtTRY(q.buyPrice) : "—"}
+                            {isBestBuy && (
+                              <span className="ml-2 rounded bg-down/15 px-1.5 py-0.5 text-[10px] font-bold text-down">EN İYİ ALIŞ</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-mono font-semibold text-up">
+                            {q.sellPrice != null ? fmtTRY(q.sellPrice) : "—"}
+                            {isBestSell && (
+                              <span className="ml-2 rounded bg-up/15 px-1.5 py-0.5 text-[10px] font-bold text-up">EN UCUZ SATIŞ</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right text-xs text-muted">
+                            {new Date(q.fetchedAt).toLocaleString("tr-TR")}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))
+        )}
+      </section>
 
       <section>
         <h2 className="mb-3 text-lg font-bold">Sunucu Özeti <span className="text-sm font-medium text-muted">(GameFX kullanıcı teklifleri)</span></h2>

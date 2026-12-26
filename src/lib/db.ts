@@ -68,6 +68,18 @@ export async function ensureDb(): Promise<Client> {
         "ALTER TABLE orders ADD COLUMN payment_reported_at TEXT",
         "ALTER TABLE orders ADD COLUMN payment_confirmed INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE orders ADD COLUMN payment_confirmed_at TEXT",
+        `CREATE TABLE IF NOT EXISTS source_quotes (
+          id TEXT PRIMARY KEY,
+          source TEXT NOT NULL,
+          source_name TEXT NOT NULL,
+          game_slug TEXT NOT NULL,
+          server_name TEXT NOT NULL,
+          buy_price REAL,
+          sell_price REAL,
+          source_url TEXT,
+          fetched_at TEXT NOT NULL,
+          UNIQUE(source, game_slug, server_name)
+        )`,
       ];
       for (const sql of migrations) {
         try {
@@ -962,4 +974,79 @@ export async function topSellers(limit = 10) {
         activeListings: num(x.active_listings),
       };
     });
+}
+
+/* ------------------------------------------------------------------ */
+/* Kaynak satıcı fiyatları (src/lib/collector.ts doldurur)             */
+/* ------------------------------------------------------------------ */
+
+export interface SourceQuoteRow {
+  source: string;
+  sourceName: string;
+  gameSlug: string;
+  serverName: string;
+  buyPrice: number | null;
+  sellPrice: number | null;
+  sourceUrl: string | null;
+  fetchedAt: string;
+}
+
+export async function upsertSourceQuotes(rows: SourceQuoteRow[]): Promise<void> {
+  if (!rows.length) return;
+  const db = await ensureDb();
+  const tx = await db.transaction("write");
+  try {
+    for (const r of rows) {
+      await tx.execute({
+        sql: `INSERT INTO source_quotes (id, source, source_name, game_slug, server_name, buy_price, sell_price, source_url, fetched_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(source, game_slug, server_name) DO UPDATE SET
+                source_name = excluded.source_name,
+                buy_price = excluded.buy_price,
+                sell_price = excluded.sell_price,
+                source_url = excluded.source_url,
+                fetched_at = excluded.fetched_at`,
+        args: [
+          `sq-${r.source}-${r.gameSlug}-${r.serverName}`,
+          r.source, r.sourceName, r.gameSlug, r.serverName,
+          r.buyPrice, r.sellPrice, r.sourceUrl, r.fetchedAt,
+        ],
+      });
+    }
+    await tx.commit();
+  } catch (e) {
+    try { await tx.rollback(); } catch { /* ignore */ }
+    throw e;
+  }
+}
+
+export async function listSourceQuotes(): Promise<SourceQuoteRow[]> {
+  const db = await ensureDb();
+  const r = await db.execute(
+    "SELECT source, source_name, game_slug, server_name, buy_price, sell_price, source_url, fetched_at FROM source_quotes ORDER BY game_slug, server_name, source_name"
+  );
+  return r.rows.map((row) => {
+    const x = row as Record<string, unknown>;
+    return {
+      source: str(x.source),
+      sourceName: str(x.source_name),
+      gameSlug: str(x.game_slug),
+      serverName: str(x.server_name),
+      buyPrice: x.buy_price == null ? null : num(x.buy_price),
+      sellPrice: x.sell_price == null ? null : num(x.sell_price),
+      sourceUrl: x.source_url ? str(x.source_url) : null,
+      fetchedAt: str(x.fetched_at),
+    };
+  });
+}
+
+/** Kaynağın son başarılı çekim zamanı (ISO) — tazelik kontrolü için. */
+export async function getSourceLastFetch(source: string): Promise<string | null> {
+  const db = await ensureDb();
+  const r = await db.execute({
+    sql: "SELECT MAX(fetched_at) AS m FROM source_quotes WHERE source = ?",
+    args: [source],
+  });
+  const v = (r.rows[0] as Record<string, unknown> | undefined)?.m;
+  return v ? str(v) : null;
 }

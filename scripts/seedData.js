@@ -116,6 +116,20 @@ CREATE TABLE IF NOT EXISTS reviews (
   comment TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+/* Kaynak satıcı sitelerinden doğrudan çekilen canlı GB fiyatları (bkz. src/lib/collector.ts).
+   buy_price/sell_price 1 GB başına TRY; en az biri dolu olmalı (uygulama katmanı doğrular). */
+CREATE TABLE IF NOT EXISTS source_quotes (
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  source_name TEXT NOT NULL,
+  game_slug TEXT NOT NULL,
+  server_name TEXT NOT NULL,
+  buy_price REAL,
+  sell_price REAL,
+  source_url TEXT,
+  fetched_at TEXT NOT NULL,
+  UNIQUE(source, game_slug, server_name)
+);
 `;
 
 /* bcrypt("demo1234") */
@@ -185,20 +199,21 @@ const WALLET_USERS = new Set([...SELLERS.map((s) => s.id), "user-demo"]);
 
 /* İlanlar: [sellerId, serverId, category, title, itemName, icon, price, stock, unitLabel] */
 const LISTINGS = [
-  // GB satış ilanları (satıcılar)
-  ["user-sonteklif", "srv-atlas", "GB", "Gold Bar (GB) — ATLAS", "Gold Bar (GB)", "gb", 41.5, 850, "1 GB"],
-  ["user-bynogame", "srv-oracle", "GB", "Gold Bar (GB) — ORACLE", "Gold Bar (GB)", "gb", 42, 600, "1 GB"],
-  ["user-klasgame", "srv-luna", "GB", "Gold Bar (GB) — LUNA", "Gold Bar (GB)", "gb", 40.75, 400, "1 GB"],
-  ["user-oyunfor", "srv-carnac", "GB", "Gold Bar (GB) — CARNAC", "Gold Bar (GB)", "gb", 41.25, 500, "1 GB"],
-  ["user-kopazar", "srv-destan", "GB", "Gold Bar (GB) — DESTAN", "Gold Bar (GB)", "gb", 39.9, 300, "1 GB"],
-  ["user-bursagb", "srv-zerobirlesik", "GB", "Gold Bar (GB) — ZEROBİRLEŞİK", "Gold Bar (GB)", "gb", 40.5, 450, "1 GB"],
-  ["user-gamesatis", "srv-minark", "GB", "Gold Bar (GB) — MINARK", "Gold Bar (GB)", "gb", 41, 250, "1 GB"],
-  ["user-kabasakal", "srv-dryads", "GB", "Gold Bar (GB) — DRYADS", "Gold Bar (GB)", "gb", 40.2, 350, "1 GB"],
-  ["user-oyuneks", "srv-oreads", "GB", "Gold Bar (GB) — OREADS", "Gold Bar (GB)", "gb", 41.8, 200, "1 GB"],
-  ["user-sonteklif", "srv-gokturk", "GB", "Gold Bar (GB) — GÖKTÜRK", "Gold Bar (GB)", "gb", 29.5, 700, "1 GB"],
-  ["user-bynogame", "srv-ares", "GB", "Gold Bar (GB) — ARES", "Gold Bar (GB)", "gb", 30.25, 500, "1 GB"],
-  ["user-oyuneks", "srv-gordon", "GB", "Gold Bar (GB) — GORDON", "Gold Bar (GB)", "gb", 28.9, 300, "1 GB"],
-  ["user-klasgame", "srv-zenon", "GB", "Gold Bar (GB) — ZENON", "Gold Bar (GB)", "gb", 29.9, 400, "1 GB"],
+  // GB satış ilanları (satıcılar) — fiyatlar Aralık 2026 gerçek piyasa seviyesine göre:
+  // yeni 1M sunucuları (ATLAS/ORACLE/LUNA/CARNAC) ~1.150-1.500 ₺/GB, eski 10M sunucuları ~235-363 ₺/GB.
+  ["user-sonteklif", "srv-atlas", "GB", "Gold Bar (GB) — ATLAS", "Gold Bar (GB)", "gb", 1200, 850, "1 GB"],
+  ["user-bynogame", "srv-oracle", "GB", "Gold Bar (GB) — ORACLE", "Gold Bar (GB)", "gb", 1360, 600, "1 GB"],
+  ["user-klasgame", "srv-luna", "GB", "Gold Bar (GB) — LUNA", "Gold Bar (GB)", "gb", 1150, 400, "1 GB"],
+  ["user-oyunfor", "srv-carnac", "GB", "Gold Bar (GB) — CARNAC", "Gold Bar (GB)", "gb", 1500, 500, "1 GB"],
+  ["user-kopazar", "srv-destan", "GB", "Gold Bar (GB) — DESTAN", "Gold Bar (GB)", "gb", 363, 300, "1 GB"],
+  ["user-bursagb", "srv-zerobirlesik", "GB", "Gold Bar (GB) — ZEROBİRLEŞİK", "Gold Bar (GB)", "gb", 237, 450, "1 GB"],
+  ["user-gamesatis", "srv-minark", "GB", "Gold Bar (GB) — MINARK", "Gold Bar (GB)", "gb", 240, 250, "1 GB"],
+  ["user-kabasakal", "srv-dryads", "GB", "Gold Bar (GB) — DRYADS", "Gold Bar (GB)", "gb", 235, 350, "1 GB"],
+  ["user-oyuneks", "srv-oreads", "GB", "Gold Bar (GB) — OREADS", "Gold Bar (GB)", "gb", 325, 200, "1 GB"],
+  ["user-sonteklif", "srv-gokturk", "GB", "Gold Bar (GB) — GÖKTÜRK", "Gold Bar (GB)", "gb", 335, 700, "1 GB"],
+  ["user-bynogame", "srv-ares", "GB", "Gold Bar (GB) — ARES", "Gold Bar (GB)", "gb", 310, 500, "1 GB"],
+  ["user-oyuneks", "srv-gordon", "GB", "Gold Bar (GB) — GORDON", "Gold Bar (GB)", "gb", 300, 300, "1 GB"],
+  ["user-klasgame", "srv-zenon", "GB", "Gold Bar (GB) — ZENON", "Gold Bar (GB)", "gb", 320, 400, "1 GB"],
   // Knight Online eşyaları (oyuncular)
   ["user-knightking", "srv-atlas", "ITEM", "+8 Enion Bow — ATLAS", "+8 Enion Bow", "bow", 21500, 1, "adet"],
   ["user-goblinslayer", "srv-carnac", "ITEM", "+7 Lobo Hammer — CARNAC", "+7 Lobo Hammer", "hammer", 27000, 1, "adet"],
@@ -217,9 +232,9 @@ const LISTINGS = [
   ["user-deeptrader", "srv-zenon", "ITEM", "Magic Ring — ZENON", "Magic Ring", "ring", 6200, 2, "adet"],
   ["user-lyna", "srv-gokturk", "PET", "Phoenix Pet — GÖKTÜRK", "Phoenix Pet", "pet", 15000, 1, "adet"],
   // Knight Cash
-  ["user-sonteklif", "srv-atlas", "KC", "Knight Cash 100 KC — ATLAS", "Knight Cash (100 KC)", "kc", 205, 40, "100 KC paketi"],
-  ["user-bynogame", "srv-oracle", "KC", "Knight Cash 500 KC — ORACLE", "Knight Cash (500 KC)", "kc", 990, 12, "500 KC paketi"],
-  ["user-klasgame", "srv-luna", "KC", "Knight Cash 100 KC — LUNA", "Knight Cash (100 KC)", "kc", 198, 25, "100 KC paketi"],
+  ["user-sonteklif", "srv-atlas", "KC", "Knight Cash 100 KC — ATLAS", "Knight Cash (100 KC)", "kc", 65, 40, "100 KC paketi"],
+  ["user-bynogame", "srv-oracle", "KC", "Knight Cash 500 KC — ORACLE", "Knight Cash (500 KC)", "kc", 315, 12, "500 KC paketi"],
+  ["user-klasgame", "srv-luna", "KC", "Knight Cash 100 KC — LUNA", "Knight Cash (100 KC)", "kc", 63, 25, "100 KC paketi"],
 ];
 
 const serverGame = Object.fromEntries(SERVERS.map((s) => [s.id, s.gameId]));
@@ -240,6 +255,7 @@ function iso(daysAgo, hoursAgo = 0) {
 async function runSeed(client) {
   await client.executeMultiple(`
     DROP TABLE IF EXISTS reviews;
+    DROP TABLE IF EXISTS source_quotes;
     DROP TABLE IF EXISTS messages;
     DROP TABLE IF EXISTS orders;
     DROP TABLE IF EXISTS favorites;
@@ -320,8 +336,8 @@ async function runSeed(client) {
     const start = Math.floor(rng() * sellerPool.length);
     for (let k = 0; k < count; k++) {
       const sellerId = sellerPool[(start + k * 3) % sellerPool.length];
-      const sell = Math.round((base + (rng() - 0.4) * 3.2) * 100) / 100;
-      const buy = Math.round((sell - 1.5 - rng() * 2.2) * 100) / 100;
+      const sell = Math.round(base * (1 + (rng() - 0.4) * 0.025) * 100) / 100;
+      const buy = Math.round(sell * (1 - 0.015 - rng() * 0.02) * 100) / 100;
       qi++;
       await exec(
         "INSERT INTO gb_quotes (id, seller_id, game_id, server_id, buy_price, sell_price, stock, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -329,8 +345,14 @@ async function runSeed(client) {
       );
     }
   };
-  for (const s of koSellers) await quoteFor(s, 41, 3);
-  for (const s of roSellers) await quoteFor(s, 29.5, 2);
+  /* Aralık 2026 gerçek piyasa seviyeleri (satış ₺/GB, sunucuya göre) */
+  const BASE_BY_SERVER = {
+    "srv-atlas": 1200, "srv-oracle": 1360, "srv-luna": 1150, "srv-carnac": 1500,
+    "srv-zerobirlesik": 237, "srv-dryads": 235, "srv-destan": 363, "srv-minark": 240, "srv-oreads": 325,
+    "srv-gokturk": 335, "srv-gordon": 300, "srv-ares": 310, "srv-zenon": 320,
+  };
+  for (const s of koSellers) await quoteFor(s, BASE_BY_SERVER[s.id] ?? 1200, 3);
+  for (const s of roSellers) await quoteFor(s, BASE_BY_SERVER[s.id] ?? 310, 2);
 
   /* Demo geçmiş: tamamlanmış siparişler + yorumlar + mesajlar */
   const orders = [

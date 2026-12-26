@@ -200,7 +200,7 @@ const KO_MAP: { key: string; meta: StaticMeta }[] = [
   {
     key: "enion bow",
     meta: {
-      image: null,
+      image: "/items/ko-enion-bow.jpg",
       props: [
         { label: "Tür", value: "Yay" },
         { label: "Derece", value: "Unique" },
@@ -249,7 +249,7 @@ const KO_MAP: { key: string; meta: StaticMeta }[] = [
   {
     key: "ring of power",
     meta: {
-      image: null,
+      image: "/items/ko-ring-of-power.jpg",
       props: [
         { label: "Tür", value: "Yüzük" },
         { label: "Derece", value: "Unique (Old serisi)" },
@@ -260,11 +260,11 @@ const KO_MAP: { key: string; meta: StaticMeta }[] = [
   },
   {
     key: "gryphon",
-    meta: { image: null, props: [{ label: "Tür", value: "Pet (Familiar)" }] },
+    meta: { image: "/items/ko-gryphon-pet.jpg", props: [{ label: "Tür", value: "Pet (Familiar)" }] },
   },
   {
     key: "snowman",
-    meta: { image: null, props: [{ label: "Tür", value: "Pet (Familiar)" }] },
+    meta: { image: "/items/ko-snowman-pet.jpg", props: [{ label: "Tür", value: "Pet (Familiar)" }] },
   },
 ];
 

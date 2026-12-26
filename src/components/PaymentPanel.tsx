@@ -72,9 +72,145 @@ export default function PaymentPanel({
     <div className="rounded-xl border border-edge bg-panel p-5">
       <h3 className="mb-1 font-bold">USDT ile Ödeme</h3>
       <p className="mb-4 text-xs text-muted">
-        Ödeme, alıcının cüzdanından satıcının adresine <span className="text-slate-300">doğrudan</span>{" "}
-        yapılır. Aracı firma ve komisyon yoktur; GameFX paraya temas etmez.
+        Güvenli akış: satıcı önce siparişi <span className="text-slate-300">kabul eder</span>, sonra ödeme yapılır;
+        sipariş, alıcı teslimi onaylamadan <span className="text-slate-300">tamamlanmış sayılmaz</span>.
+        Sorun yaşarsanız uyuşmazlık açın.
       </p>
+
+      {/* Durum adım blokları */}
+      {order.status === "PENDING" && (
+        <div className="mb-4 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-3 text-sm text-amber-200">
+          {isSeller ? (
+            <>
+              <p>Önce siparişi kabul edin; ödeme ancak kabulden sonra yapılabilir. 48 saat içinde yanıt vermezseniz sipariş otomatik iptal olur.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => act({ status: "ACCEPTED" })}
+                  className="rounded-lg bg-up px-3 py-1.5 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-50"
+                >
+                  Siparişi Kabul Et
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => act({ status: "CANCELLED" })}
+                  className="rounded-lg border border-down/60 px-3 py-1.5 text-sm font-bold text-down transition hover:bg-down/10 disabled:opacity-50"
+                >
+                  Reddet
+                </button>
+              </div>
+            </>
+          ) : (
+            <p>
+              Satıcının siparişi onaylaması bekleniyor. <strong>Onay gelmeden ödeme yapmayın.</strong>{" "}
+              48 saat içinde onay gelmezse sipariş otomatik iptal olur.
+            </p>
+          )}
+        </div>
+      )}
+
+      {order.status === "PAID" && isBuyer && (
+        <p className="mb-4 rounded-lg border border-brand/40 bg-brand/10 px-3 py-2 text-sm text-brand">
+          Ödeme bildiriminiz alındı; satıcının ödemeyi onaylaması bekleniyor.
+        </p>
+      )}
+
+      {order.status === "DELIVERING" && (
+        <div className="mb-4 rounded-lg border border-brand/40 bg-brand/10 px-3 py-3 text-sm">
+          {isSeller ? (
+            <>
+              <p className="text-slate-200">Ödeme onaylandı. Teslimatı tamamladığınızda aşağıdan bildirmeniz gerekir.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => act({ action: "mark_delivered" })}
+                  className="rounded-lg bg-brand px-3 py-1.5 text-sm font-bold text-bg transition hover:brightness-110 disabled:opacity-50"
+                >
+                  Teslim Edildi Olarak İşaretle
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => act({ action: "open_dispute" })}
+                  className="rounded-lg border border-down/60 px-3 py-1.5 text-sm font-bold text-down transition hover:bg-down/10 disabled:opacity-50"
+                >
+                  Uyuşmazlık Aç
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-slate-200">
+              Satıcı ödemeyi onayladı; teslimat bekleniyor. Teslim bildirimi gelince alacaksınız.
+            </p>
+          )}
+        </div>
+      )}
+
+      {order.status === "DELIVERED" && (
+        <div className="mb-4 rounded-lg border border-up/40 bg-up/10 px-3 py-3 text-sm">
+          {isBuyer ? (
+            <>
+              <p className="text-slate-200">
+                Satıcı teslimatı bildirdi. Ürünü kontrol edip onaylayın; 3 gün içinde işlem yapmazsanız sipariş otomatik tamamlanır.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => act({ action: "confirm_receipt" })}
+                  className="rounded-lg bg-up px-3 py-1.5 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-50"
+                >
+                  Teslimatı Onaylıyorum
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => act({ action: "open_dispute" })}
+                  className="rounded-lg border border-down/60 px-3 py-1.5 text-sm font-bold text-down transition hover:bg-down/10 disabled:opacity-50"
+                >
+                  Uyuşmazlık Aç
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-slate-200">Teslim bildirimi yapıldı; alıcının onaylaması bekleniyor.</p>
+          )}
+        </div>
+      )}
+
+      {order.status === "DISPUTED" && (
+        <div className="mb-4 rounded-lg border border-down/50 bg-down/10 px-3 py-3 text-sm text-down">
+          <p>
+            <strong>Uyuşmazlık açık.</strong> Taraflar sohbetten kanıt paylaşabilir. Satıcı iade etmeyi kabul ederse
+            sipariş iptal olur{order.productKey ? " ve bakiye satıcıya iade edilir" : ""}.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {isSeller && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => act({ action: "resolve_refund" })}
+                className="rounded-lg bg-down px-3 py-1.5 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-50"
+              >
+                İadeyi Kabul Et (İptal)
+              </button>
+            )}
+            {isBuyer && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => act({ action: "withdraw_dispute" })}
+                className="rounded-lg border border-down/60 px-3 py-1.5 text-sm font-bold text-down transition hover:bg-down/10 disabled:opacity-50"
+              >
+                Şikayeti Geri Çek
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Tutar bloğu */}
       <div className="space-y-2 text-sm">
@@ -126,8 +262,8 @@ export default function PaymentPanel({
         </p>
       )}
 
-      {/* Alıcı: tx hash bildir */}
-      {isBuyer && !closed && order.payAddress && (
+      {/* Alıcı: tx hash bildir (yalnızca satıcı kabul ettikten sonra) */}
+      {isBuyer && order.status === "ACCEPTED" && order.payAddress && (
         <div className="mt-4 border-t border-edge pt-4">
           <p className="mb-1 text-xs font-medium text-muted">
             Ödemeyi yaptınız mı? Tx hash girin:
@@ -209,7 +345,7 @@ export default function PaymentPanel({
         </div>
       )}
 
-      {isSeller && !order.txHash && !closed && (
+      {isSeller && !order.txHash && order.status === "ACCEPTED" && (
         <p className="mt-4 border-t border-edge pt-4 text-sm text-muted">
           Alıcı ödemeyi yaptığında tx hash buraya düşecek; cüzdanınızda doğrulayıp onaylayın.
         </p>

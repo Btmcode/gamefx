@@ -76,11 +76,23 @@ CREATE TABLE IF NOT EXISTS orders (
   payment_confirmed_at TEXT,
   product_name TEXT,
   game_slug TEXT,
+  product_key TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_orders_buyer ON orders(buyer_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_seller ON orders(seller_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS holdings (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_slug TEXT NOT NULL,
+  product_key TEXT NOT NULL,
+  available REAL NOT NULL DEFAULT 0,
+  locked REAL NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(user_id, game_slug, product_key)
+);
+CREATE INDEX IF NOT EXISTS idx_holdings_user ON holdings(user_id, game_slug, product_key);
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY,
   order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -548,6 +560,11 @@ async function runSeed(client) {
       );
     }
   }
+  /* Demo bakiyeleri: açık satış emirlerindeki kilit + kullanılabilir bakiye */
+  await exec(
+    "INSERT INTO holdings (id, user_id, game_slug, product_key, available, locked, updated_at) SELECT 'h-seed-' || user_id || '-' || game_slug || '-' || product_key, user_id, game_slug, product_key, CASE WHEN product_key LIKE 'GB:%' THEN 5000 ELSE 5 END, SUM(remaining), ? FROM trade_orders WHERE side = 'SELL' AND status IN ('OPEN', 'PARTIAL') GROUP BY user_id, game_slug, product_key",
+    [iso(0, 0)]
+  );
   void userById;
 }
 

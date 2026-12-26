@@ -1,0 +1,101 @@
+# GameFX v2 — Araştırma, Mantık Denetimi ve Yeniden Planlama
+
+> Tarih: 26.12.2026 · Bu belge benzer girişimlerin araştırması, mevcut kod tabanının
+> mantık denetimi ve sıfırdan hedef mimarinin planıdır. Faz 1 düzeltmeleri kodda uygulanmıştır.
+
+## 1. Benzer Girişimler (Araştırma)
+
+### Eldorado.gg — TradeShield (emanet modeli)
+- Alıcı parayı **platforma** öder; para, teslim onaylanana kadar platformda tutulur.
+- Akış: ödeme → satıcı teslim eder → alıcının kontrol için **3 günü** var → kategori bazlı
+  koruma süresi (genelde **5 gün**, hesaplarda 5–14 gün) → satıcıya ödeme serbest bırakılır.
+- Ücretler: alıcıdan işlem bedeli %8 + $0.30; satıcıdan oyun parasında %5, eşya/hesapta %10.
+- Uyuşmazlık: koruma penceresi içinde "dispute" açılır, iki taraf kanıt yükler (12 saat),
+  çözüm ekibi karar verir; alıcı lehine sonuçta para iade edilir.
+
+### PlayerAuctions — PlayerGuardian
+- 30M+ işlem; ödeme platformda (PlayerGuardian) tutulur, satıcı teslim eder,
+  alıcı **72 saat** içinde onaylar veya uyuşmazlık açar; uzlaşılamazsa Mediation Committee
+  kanıtlara ve sistem loglarına bakarak karar verir. Satıcı teslim kanıtı saklamak zorundadır.
+
+### Türkiye pazarı (ByNoGame, KlasGame, OyunEks, Sonteklif…)
+- Satıcıların kendi stoğuyla satış + platformun ödeme katmanı; GB fiyatları sunucu bazlı
+  anlık yayınlanır. Bizim toplayıcı katmanımız bu fiyatları zaten çekiyor.
+
+### Ortak doğru desen
+1. **Para önce platforma (emanete) gider**, satıcıya teslim sonrası.
+2. **Teslim onayı alıcıdan** gelir; süre dolarsa otomatik onay.
+3. **Uyuşmazlık** penceresi + kanıt + tarafsız çözüm.
+4. **Bakiye/stok defteri**: satıcı, elinde olmayanı satamaz.
+5. **Ücret modeli** (%5–10) güvenliği finanse eder.
+
+## 2. Mevcut Projede Bulunan Mantık Hataları (denetim)
+
+| # | Hata | Etki | Öncelik |
+|---|------|------|---------|
+| 1 | **Emanet yok**: alıcı USDT'yi doğrudan satıcıya gönderir, sonra "onay" bekler | Satıcı parayı alıp teslim etmezse alıcının iade yolu yok; dolandırıcılığa açık | Kritik |
+| 2 | **Ödeme, satıcı siparişi kabul etmeden bildirilebiliyor** (`report_payment` PENDING'de serbest) | Alıcı parasını kabul edilmemiş siparişe gönderebilir | Kritik |
+| 3 | **Teslim onayı yok**: satıcı "COMPLETED" işaretleyince işlem biter | Alıcı teslim almadan işlem kapanabilir | Kritik |
+| 4 | **Borsa bakiyesiz**: kullanıcı sahip olmadığı GB/item için satış emri verebilir | Karşılıksız satış, sahte derinlik | Yüksek |
+| 5 | **Kendinden eşleşme / wash-trade**: yalnız aynı kullanıcı engelli; iki hesapla sahte hacim + sahte mum üretilebilir | Grafik manipülasyonu | Yüksek |
+| 6 | **Referans fiyat denetimi yok**: %900 sapık fiyat emirleri işleme girebilir | Fat-finger ve manipülasyon | Yüksek |
+| 7 | **Çapraz piyasa**: /borsa'da anonim kaynaklardan en iyi alış > en iyi satış gelebiliyor (negatif makas) | Kullanıcıya bozuk veri | Orta |
+| 8 | **Bayat teklifler**: `gb_quotes` hiç expire olmuyor; kaynak fiyatlarında tazelik filtresi yok | Ölü fiyatlar tahtada kalıyor | Orta |
+| 9 | **Zaman aşımı yok**: PENDING/DELIVERED durumunda fon/stok sonsuza dek kilitli kalabilir | Kilitli bakiye ve stok | Orta |
+| 10 | **Üretim DB `/tmp`** üzerinde: instance yenilenirse veri uçar | Veri kaybı riski | Yüksek |
+| 11 | Enstrüman kataloğu API'de hardcode + seed'de ayrı tanımlı | Drift riski | Düşük |
+
+## 3. Hedef Mimari (v2)
+
+### 3.1 Emanet durum makinesi (siparişler)
+```
+PENDING ──satıcı kabul──▶ ACCEPTED ──alıcı öder+bildirir──▶ PAID
+   │                                                          │
+   ├─satıcı reddi──▶ CANCELLED                satıcı ödemeyi onaylar
+   └─alıcı iptali──▶ CANCELLED                              ▼
+                                              DELIVERING ──satıcı teslim bildir──▶ DELIVERED
+                                                     │                                  │
+                                        uyuşmazlık ──┤                                  ├─alıcı onayı──▶ COMPLETED
+                                                     ▼                                  └─3 gün sessizlik──▶ COMPLETED (otomatik)
+                                                DISPUTED ──satıcı iade──▶ CANCELLED (bakiye iadesi)
+                                                     └──alıcı geri çeker──▶ DELIVERED
+```
+- PENDING'de ödeme **yasak**; satıcı kabulü şart.
+- DELIVERING/DELIVERED'de iki taraf da uyuşmazlık açabilir.
+- Süre aşımı: PENDING 48s → otomatik iptal; DELIVERED 3 gün → otomatik tamamlama
+  (lazy geçiş, okuma anında uygulanır).
+
+### 3.2 Bakiye defteri (borsa)
+- `holdings(user_id, game_slug, product_key, available, locked)` tablosu.
+- Satış emri = available'dan kilitleme; dolumda alıcıya aktarım; iptalde kilidi açma.
+- Borsa takas siparişi uyuşmazlık/iade ile sonuçlanırsa bakiye ters kayıtla geri yazılır.
+
+### 3.3 Fiyat bütünlüğü
+- Emir fiyatları referanstan (son işlem / en iyi fiyat) **>%30** sapamaz.
+- Piyasa agregasyonu: son 30 dk içindeki kaynak verisi; teklifler 7 gün tazelik.
+- Çapraz (alış≥satış) durumda makas gösterilmez.
+
+### 3.4 Kalıcı veri (Faz 2)
+- `/tmp` yerine Turso (libsql bulut) veya Postgres; env ile `DATABASE_URL`.
+- Gerçek emanet cüzdanı: platform TRC20 adresi + TronGrid ile zincir üstü doğrulama.
+  ⚠️ Türkiye'de kripto varlık saklama/SPK düzenlemesi gerektirir — lisanslama
+  öncesi "sanal emanet" (durum makinesi) ile ilerlenir, para cüzdan-cüzdana gider.
+
+### 3.5 Ücret modeli (Faz 3)
+- Sektör aralığı %5 (para) – %10 (eşya/hesap). Faz 3'te işlem ücretli emanetle birlikte.
+
+## 4. Fazlar
+
+- **Faz 1 (uygulandı):** durum makinesi (kabul→ödeme→teslim→onay + uyuşmazlık + zaman
+  aşımı), bakiye defteri + kilitleme, referans fiyat denetimi, tazelik pencereleri,
+  çapraz piyasa düzeltmesi, borsa bakiye gösterimi.
+- **Faz 2:** kalıcı DB (Turso/Postgres), gerçek emanet cüzdanı + zincir doğrulama,
+  moderasyon paneli (uyuşmazlık çözümü), şifre sıfırlama.
+- **Faz 3:** ücretler, satıcı doğrulama/itibar skorları, wash-trade tespiti, mobil uygulama.
+
+## 5. Faz 1 Uygulama Notları
+- Yeni durumlar: `PAID`, `DELIVERING`, `DELIVERED`, `DISPUTED` (labels.ts).
+- `report_payment` artık yalnızca `ACCEPTED` durumunda; `confirm_payment` yalnızca `PAID`'da.
+- Eski akış (ACCEPTED'dan doğrudan COMPLETED) kaldırıldı; teslim onayı zorunlu.
+- `orders.product_key` kolonu eklendi (borsa takaslarında bakiye iadesi için).
+- `holdings` tablosu seed + migration ile gelir; mevcut DB'ler otomatik migrate olur.

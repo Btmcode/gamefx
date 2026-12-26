@@ -12,7 +12,11 @@ export const CATEGORY_LABELS: Record<string, string> = {
 
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   PENDING: "Satıcı Onayı Bekliyor",
-  ACCEPTED: "Onaylandı — Teslim Aşamasında",
+  ACCEPTED: "Kabul Edildi — Ödeme Bekleniyor",
+  PAID: "Ödeme Bildirildi — Satıcı Onayı Bekleniyor",
+  DELIVERING: "Ödeme Onaylandı — Teslimat Bekleniyor",
+  DELIVERED: "Teslim Edildi — Alıcı Onayı Bekleniyor",
+  DISPUTED: "Uyuşmazlık — Çözüm Bekleniyor",
   COMPLETED: "Tamamlandı",
   CANCELLED: "İptal Edildi",
 };

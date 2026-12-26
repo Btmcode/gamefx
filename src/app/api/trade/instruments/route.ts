@@ -53,8 +53,12 @@ export async function GET() {
       let sourceSell: number | null = null;
       if (d.type === "GB") {
         const serverName = d.productKey.slice(3);
+        const freshCutoff = Date.now() - 30 * 60 * 1000;
         const rows = sourceQuotes.filter(
-          (q) => q.gameSlug === d.gameSlug && q.serverName === serverName
+          (q) =>
+            q.gameSlug === d.gameSlug &&
+            q.serverName === serverName &&
+            new Date(q.fetchedAt).getTime() > freshCutoff
         );
         const buys = rows.map((r) => r.buyPrice).filter((v): v is number => v != null);
         const sells = rows.map((r) => r.sellPrice).filter((v): v is number => v != null);

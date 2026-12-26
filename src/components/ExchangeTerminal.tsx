@@ -103,6 +103,9 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
   const [lastFills, setLastFills] = useState<Fill[]>([]);
 
   const [myOrders, setMyOrders] = useState<TradeOrder[]>([]);
+  const [holdings, setHoldings] = useState<
+    { gameSlug: string; productKey: string; available: number; locked: number }[]
+  >([]);
   const [ordersMsg, setOrdersMsg] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
@@ -125,6 +128,9 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
     return isFinite(n) && n > 0 ? n : null;
   }, [qtyInput]);
   const totalNum = priceNum && qtyNum ? Math.round(priceNum * qtyNum * 100) / 100 : null;
+  const myHolding = holdings.find(
+    (h) => selected && h.gameSlug === selected.gameSlug && h.productKey === selected.productKey
+  );
 
   const loadInstruments = useCallback(async () => {
     try {
@@ -185,6 +191,17 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
     }
   }, [loggedIn]);
 
+  const loadHoldings = useCallback(async () => {
+    if (!loggedIn) return;
+    try {
+      const r = await fetch("/api/trade/holdings");
+      if (!r.ok) return;
+      setHoldings((await r.json()) as typeof holdings);
+    } catch {
+      /* sessiz */
+    }
+  }, [loggedIn]);
+
   useEffect(() => {
     loadInstruments();
   }, [loadInstruments]);
@@ -218,7 +235,8 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
 
   useEffect(() => {
     loadMyOrders();
-  }, [loadMyOrders]);
+    loadHoldings();
+  }, [loadMyOrders, loadHoldings]);
 
   const refreshTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
@@ -297,6 +315,7 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
       await loadPair(selected, true);
       await loadInstruments();
       await loadMyOrders();
+      await loadHoldings();
     } catch {
       setFormMsg({ ok: false, text: "Ağ hatası — tekrar deneyin." });
     } finally {
@@ -315,6 +334,7 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
       }
       setOrdersMsg("Emir iptal edildi.");
       await loadMyOrders();
+      await loadHoldings();
       await loadPair(selectedRef.current, true);
     } catch {
       setOrdersMsg("Ağ hatası.");
@@ -699,6 +719,21 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
                 </button>
               )}
             </div>
+
+            {loggedIn && selected && (
+              <p className="mb-3 text-xs text-muted">
+                Bakiyeniz:{" "}
+                <span className="font-semibold tabular-nums text-slate-200">
+                  {fmtNum(myHolding?.available ?? 0, (myHolding?.available ?? 0) % 1 === 0 ? 0 : 2)} {selected.unit}
+                </span>
+                {(myHolding?.locked ?? 0) > 0 && (
+                  <span className="tabular-nums"> (kilitli: {fmtNum(myHolding!.locked, myHolding!.locked % 1 === 0 ? 0 : 2)})</span>
+                )}
+                {side === "SELL" && (myHolding?.available ?? 0) < (qtyNum ?? 0) && (
+                  <span className="text-down"> — satış için yetersiz bakiye</span>
+                )}
+              </p>
+            )}
 
             <div className="mb-3 flex items-center justify-between text-sm">
               <span className="text-muted">Toplam</span>

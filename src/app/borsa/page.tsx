@@ -69,6 +69,8 @@ export default async function BorsaPage({
   let latestFetch: string | null = null;
   for (const q of sourceQuotes) {
     if (!latestFetch || q.fetchedAt > latestFetch) latestFetch = q.fetchedAt;
+    /* 30 dakikadan eski kaynak verisi en iyi fiyat hesabına girmez (bayat fiyat koruması) */
+    if (new Date(q.fetchedAt).getTime() < Date.now() - 30 * 60 * 1000) continue;
     const key = `${q.gameSlug}|${q.serverName}`;
     const cur = marketBest.get(key) ?? { buy: null, sell: null };
     if (q.buyPrice != null) cur.buy = cur.buy == null ? q.buyPrice : Math.max(cur.buy, q.buyPrice);
@@ -173,7 +175,8 @@ export default async function BorsaPage({
             </thead>
             <tbody>
               {rows.map((r) => {
-                const spread = r.buy != null && r.sell != null ? r.sell - r.buy : null;
+                const spread =
+                  r.buy != null && r.sell != null && r.sell >= r.buy ? r.sell - r.buy : null;
                 const chg = r.change;
                 const termHref = `/borsa-terminali?game=${encodeURIComponent(r.gameSlug)}&product=${encodeURIComponent(`GB:${r.serverName}`)}`;
                 return (

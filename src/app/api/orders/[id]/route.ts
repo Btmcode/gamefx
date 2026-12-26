@@ -8,6 +8,7 @@ import {
   completeOrder,
   reportOrderPayment,
   confirmOrderPayment,
+  cancelOrderWithRevert,
 } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 
@@ -50,32 +51,82 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   const fail = (msg: string) => NextResponse.json({ error: msg }, { status: 400 });
 
-  /* --- USDT ödeme aksiyonları (3. parti firma yok, wallet-to-wallet) --- */
+  /*
+   * Emanet durum makinesi (v2):
+   * PENDING →(satıcı kabul)→ ACCEPTED →(alıcı ödeme bildir)→ PAID
+   * →(satıcı ödeme onay)→ DELIVERING →(satıcı teslim bildir)→ DELIVERED
+   * →(alıcı teslim onayı / 3 gün)→ COMPLETED
+   * İptal: PENDING/ACCEPTED'da taraflar; uyuşmazlık DELIVERING/DELIVERED'de açılır,
+   * satıcının iade kabulüyle CANCELLED (borsa bakiyesi geri yazılır).
+   */
   const action = body?.action as string | undefined;
+
+  const done = async () => NextResponse.json(await getOrderById(order.id));
 
   if (action === "report_payment") {
     if (!isBuyer) return NextResponse.json({ error: "Yalnızca alıcı ödeme bildirebilir." }, { status: 403 });
-    if (order.status === "CANCELLED" || order.status === "COMPLETED") return fail("Bu siparişe ödeme bildirilemez.");
+    if (order.status !== "ACCEPTED") {
+      return fail(
+        order.status === "PENDING"
+          ? "Satıcı siparişi henüz kabul etmedi. Kabul onayı gelmeden ödeme yapmayın."
+          : "Bu siparişe ödeme bildirilemez."
+      );
+    }
     if (!order.payAddress) return fail("Satıcının USDT cüzdan adresi tanımlı değil. Satıcıyla mesajlaşarak ödeme detayını netleştirin.");
     const txHash = typeof body?.txHash === "string" ? body.txHash.trim() : "";
     if (!/^[A-Za-z0-9]{16,128}$/.test(txHash)) {
       return fail("Geçerli bir tx hash girin (16-128 karakter).");
     }
     await reportOrderPayment(order.id, txHash);
-    const updated = await getOrderById(order.id);
-    return NextResponse.json(updated);
+    return done();
   }
 
   if (action === "confirm_payment") {
     if (!isSeller) return NextResponse.json({ error: "Yalnızca satıcı ödemeyi onaylayabilir." }, { status: 403 });
+    if (order.status !== "PAID" && order.status !== "ACCEPTED") return fail("Ödeme bildirimi yok veya sipariş uygun durumda değil.");
     if (!order.txHash) return fail("Önce alıcının ödeme bildirimi (tx hash) gerekli.");
     if (order.paymentConfirmed) return fail("Ödeme zaten onaylanmış.");
     await confirmOrderPayment(order.id);
-    const updated = await getOrderById(order.id);
-    return NextResponse.json(updated);
+    return done();
   }
 
-  /* --- Sipariş durumu aksiyonları --- */
+  if (action === "mark_delivered") {
+    if (!isSeller) return NextResponse.json({ error: "Yalnızca satıcı teslimi bildirebilir." }, { status: 403 });
+    if (order.status !== "DELIVERING") return fail("Teslim, ödeme onayından sonra bildirilebilir.");
+    await setOrderStatus(order.id, "DELIVERED");
+    return done();
+  }
+
+  if (action === "confirm_receipt") {
+    if (!isBuyer) return NextResponse.json({ error: "Yalnızca alıcı teslimi onaylayabilir." }, { status: 403 });
+    if (order.status !== "DELIVERED") return fail("Teslim bildirimi henüz yok.");
+    await completeOrder(order.id);
+    return done();
+  }
+
+  if (action === "open_dispute") {
+    if (order.status !== "DELIVERING" && order.status !== "DELIVERED") {
+      return fail("Uyuşmazlık yalnızca ödeme onayından sonra açılabilir.");
+    }
+    await setOrderStatus(order.id, "DISPUTED");
+    return done();
+  }
+
+  if (action === "resolve_refund") {
+    if (!isSeller) return NextResponse.json({ error: "Yalnızca satıcı iade kabul edebilir." }, { status: 403 });
+    if (order.status !== "DISPUTED") return fail("Aktif uyuşmazlık yok.");
+    await cancelOrderWithRevert(order);
+    return done();
+  }
+
+  if (action === "withdraw_dispute") {
+    if (!isBuyer) return NextResponse.json({ error: "Yalnızca alıcı şikayeti geri çekebilir." }, { status: 403 });
+    if (order.status !== "DISPUTED") return fail("Aktif uyuşmazlık yok.");
+    await setOrderStatus(order.id, "DELIVERED");
+    return done();
+  }
+
+  /* --- Eski durum aksiyonları (geriye uyumlu köprü) --- */
   const next = body?.status as string;
 
   if (next === "ACCEPTED") {
@@ -83,14 +134,19 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (order.status !== "PENDING") return fail("Sipariş onaylanamaz durumda.");
     await setOrderStatus(order.id, "ACCEPTED");
   } else if (next === "COMPLETED") {
-    if (!isSeller) return NextResponse.json({ error: "Yalnızca satıcı teslimi tamamlayabilir." }, { status: 403 });
-    if (order.status !== "ACCEPTED") return fail("Önce siparişi onaylamalısınız.");
-    await completeOrder(order.id);
+    /* Eski "teslimi tamamla" çağrısı: aşamaya göre doğru aksiyona çevir */
+    if (isSeller && order.status === "DELIVERING") {
+      await setOrderStatus(order.id, "DELIVERED");
+    } else if (isBuyer && order.status === "DELIVERED") {
+      await completeOrder(order.id);
+    } else {
+      return fail("Sipariş bu aşamada tamamlanamaz. Önce ödeme ve teslim adımları tamamlanmalıdır.");
+    }
   } else if (next === "CANCELLED") {
     if (isSeller && (order.status === "PENDING" || order.status === "ACCEPTED")) {
-      await setOrderStatus(order.id, "CANCELLED");
-    } else if (isBuyer && order.status === "PENDING") {
-      await setOrderStatus(order.id, "CANCELLED");
+      await cancelOrderWithRevert(order);
+    } else if (isBuyer && (order.status === "PENDING" || order.status === "ACCEPTED")) {
+      await cancelOrderWithRevert(order);
     } else {
       return fail("Sipariş iptal edilemez durumda.");
     }
@@ -98,6 +154,5 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return fail("Geçersiz durum.");
   }
 
-  const updated = await getOrderById(order.id);
-  return NextResponse.json(updated);
+  return done();
 }

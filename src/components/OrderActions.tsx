@@ -44,7 +44,7 @@ export default function OrderActions({
   const btnBase = "rounded-lg px-4 py-2 text-sm font-bold transition disabled:opacity-50";
   const canCancel =
     (isSeller && (status === "PENDING" || status === "ACCEPTED")) ||
-    (isBuyer && status === "PENDING");
+    (isBuyer && (status === "PENDING" || status === "ACCEPTED"));
 
   return (
     <div>
@@ -54,13 +54,22 @@ export default function OrderActions({
             Siparişi Kabul Et
           </button>
         )}
-        {isSeller && status === "ACCEPTED" && (
+        {isSeller && status === "DELIVERING" && (
           <button
-            onClick={() => act("COMPLETED", "Teslimatı tamamladığınızı onaylıyor musunuz? Stok düşülecek.")}
+            onClick={() => act("COMPLETED", "Teslimatı tamamladığınızı bildiriyor musunuz? Alıcı onayı beklenecek.")}
             disabled={busy}
             className={`${btnBase} bg-up text-white hover:brightness-110`}
           >
-            Teslimi Tamamla
+            Teslim Edildi İşaretle
+          </button>
+        )}
+        {isBuyer && status === "DELIVERED" && (
+          <button
+            onClick={() => act("COMPLETED", "Teslimatı aldığınızı onaylıyor musunuz?")}
+            disabled={busy}
+            className={`${btnBase} bg-up text-white hover:brightness-110`}
+          >
+            Teslimatı Onayla
           </button>
         )}
         {canCancel && (

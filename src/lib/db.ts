@@ -120,6 +120,17 @@ export async function ensureDb(): Promise<Client> {
           captured_at TEXT NOT NULL
         )`,
         "CREATE INDEX IF NOT EXISTS idx_quote_history ON quote_history(product_key, captured_at DESC)",
+        `CREATE TABLE IF NOT EXISTS holdings (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          game_slug TEXT NOT NULL,
+          product_key TEXT NOT NULL,
+          available REAL NOT NULL DEFAULT 0,
+          locked REAL NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(user_id, game_slug, product_key)
+        )`,
+        "CREATE INDEX IF NOT EXISTS idx_holdings_user ON holdings(user_id, game_slug, product_key)",
       ];
       for (const sql of migrations) {
         try {
@@ -172,6 +183,14 @@ export async function ensureDb(): Promise<Client> {
       } catch {
         /* rebuild başarısızsa eski şema ile devam (listing'li siparişler çalışır) */
         try { await client.execute("PRAGMA foreign_keys = ON"); } catch { /* ignore */ }
+      }
+      /* orders.product_key: borsa takaslarında bakiye iadesi için */
+      try {
+        const cols2 = await client.execute("PRAGMA table_info(orders)");
+        const hasPk = cols2.rows.some((row) => str((row as Record<string, unknown>).name) === "product_key");
+        if (!hasPk) await client.execute("ALTER TABLE orders ADD COLUMN product_key TEXT");
+      } catch {
+        /* ignore */
       }
       const r = await client.execute("SELECT COUNT(*) AS c FROM games");
       if (Number(r.rows[0].c) === 0) {
@@ -256,6 +275,7 @@ export interface OrderRow {
   listingTitle: string;
   listingIcon: string;
   productName: string | null;
+  productKey: string | null;
   gameSlug: string | null;
   buyerId: string;
   buyerName: string;
@@ -648,6 +668,9 @@ export async function listQuotes(filters: { gameSlug?: string; serverName?: stri
   const db = await ensureDb();
   const where: string[] = [];
   const args: InValue[] = [];
+  /* Bayat teklifler (7+ gün) tahtada gösterilmez */
+  const cutoff = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+  where.push("q.updated_at > ?"); args.push(cutoff);
   if (filters.gameSlug) { where.push("g.slug = ?"); args.push(filters.gameSlug); }
   if (filters.serverName) { where.push("s.name = ?"); args.push(filters.serverName); }
   const r = await db.execute({
@@ -659,7 +682,8 @@ export async function listQuotes(filters: { gameSlug?: string; serverName?: stri
 
 export async function getQuoteBoard(): Promise<BoardRow[]> {
   const db = await ensureDb();
-  const r = await db.execute(`
+  const r = await db.execute({
+    sql: `
     SELECT g.id AS game_id, g.slug AS game_slug, g.name AS game_name, g.short AS game_short, g.color AS game_color,
            s.id AS server_id, s.name AS server_name,
            MAX(q.buy_price) AS best_buy, MIN(q.sell_price) AS best_sell,
@@ -667,9 +691,12 @@ export async function getQuoteBoard(): Promise<BoardRow[]> {
     FROM gb_quotes q
     JOIN games g ON g.id = q.game_id
     JOIN servers s ON s.id = q.server_id
+    WHERE q.updated_at > ?
     GROUP BY s.id
     ORDER BY g.name, s.name
-  `);
+  `,
+    args: [new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString()],
+  });
   return r.rows.map((row) => {
     const x = row as Record<string, unknown>;
     return {
@@ -742,6 +769,7 @@ function mapOrder(r: Record<string, unknown>): OrderRow {
     listingTitle: r.listing_title ? str(r.listing_title) : r.product_name ? str(r.product_name) : "Borsa işlemi",
     listingIcon: r.listing_icon ? str(r.listing_icon) : "item",
     productName: r.product_name ? str(r.product_name) : null,
+    productKey: r.product_key ? str(r.product_key) : null,
     gameSlug: r.game_slug ? str(r.game_slug) : null,
     buyerId: str(r.buyer_id),
     buyerName: str(r.buyer_name),
@@ -811,10 +839,78 @@ export async function createOrder(data: {
   }
 }
 
-export async function getOrderById(id: string): Promise<OrderRow | null> {
+async function getOrderByIdRaw(id: string): Promise<OrderRow | null> {
   const db = await ensureDb();
   const r = await db.execute({ sql: `${ORDER_SELECT} WHERE o.id = ?`, args: [id] });
   return r.rows[0] ? mapOrder(r.rows[0] as Record<string, unknown>) : null;
+}
+
+/**
+ * Siparişi iptal eder; borsa takas siparişi ise bakiye kaydını geri yazar
+ * (alıcıdan düşülen bakiyeyi iade eder, satıcıya kullanılabilir bakiye olarak döner).
+ */
+export async function cancelOrderWithRevert(order: OrderRow): Promise<void> {
+  const db = await ensureDb();
+  const tx = await db.transaction("write");
+  const t = nowIso();
+  try {
+    await tx.execute({
+      sql: "UPDATE orders SET status = 'CANCELLED', updated_at = ? WHERE id = ? AND status NOT IN ('COMPLETED', 'CANCELLED')",
+      args: [t, order.id],
+    });
+    if (order.productKey && order.gameSlug) {
+      await tx.execute({
+        sql: "UPDATE holdings SET available = MAX(0, available - ?), updated_at = ? WHERE user_id = ? AND game_slug = ? AND product_key = ?",
+        args: [order.qty, t, order.buyerId, order.gameSlug, order.productKey],
+      });
+      const s = await tx.execute({
+        sql: "SELECT id FROM holdings WHERE user_id = ? AND game_slug = ? AND product_key = ?",
+        args: [order.sellerId, order.gameSlug, order.productKey],
+      });
+      if (s.rows[0]) {
+        await tx.execute({
+          sql: "UPDATE holdings SET available = available + ?, updated_at = ? WHERE user_id = ? AND game_slug = ? AND product_key = ?",
+          args: [order.qty, t, order.sellerId, order.gameSlug, order.productKey],
+        });
+      } else {
+        await tx.execute({
+          sql: "INSERT INTO holdings (id, user_id, game_slug, product_key, available, locked, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?)",
+          args: [uid(), order.sellerId, order.gameSlug, order.productKey, order.qty, t],
+        });
+      }
+    }
+    await tx.commit();
+  } catch (e) {
+    try { await tx.rollback(); } catch { /* ignore */ }
+    throw e;
+  }
+}
+
+/**
+ * Zaman aşımı geçişleri (lazy): PENDING 48 saatte otomatik iptal (bakiye iadesi ile),
+ * DELIVERED 3 günde otomatik tamamlama.
+ */
+async function applyOrderTimeouts(order: OrderRow): Promise<OrderRow> {
+  const ageMs = (iso: string) => Date.now() - new Date(iso).getTime();
+  try {
+    if (order.status === "PENDING" && ageMs(order.createdAt) > 48 * 3600 * 1000) {
+      await cancelOrderWithRevert(order);
+      return { ...order, status: "CANCELLED" };
+    }
+    if (order.status === "DELIVERED" && ageMs(order.updatedAt) > 3 * 24 * 3600 * 1000) {
+      await completeOrder(order.id);
+      const fresh = await getOrderByIdRaw(order.id);
+      return fresh ?? { ...order, status: "COMPLETED" };
+    }
+  } catch {
+    /* ignore — geçiş bir sonraki okumada tekrar denenir */
+  }
+  return order;
+}
+
+export async function getOrderById(id: string): Promise<OrderRow | null> {
+  const raw = await getOrderByIdRaw(id);
+  return raw ? applyOrderTimeouts(raw) : null;
 }
 
 export async function listOrders(userId: string, role: "BUY" | "SELL"): Promise<OrderRow[]> {
@@ -824,14 +920,17 @@ export async function listOrders(userId: string, role: "BUY" | "SELL"): Promise<
     sql: `${ORDER_SELECT} WHERE ${col} = ? ORDER BY o.created_at DESC`,
     args: [userId],
   });
-  return r.rows.map((row) => mapOrder(row as Record<string, unknown>));
+  const orders = r.rows.map((row) => mapOrder(row as Record<string, unknown>));
+  const out: OrderRow[] = [];
+  for (const o of orders) out.push(await applyOrderTimeouts(o));
+  return out;
 }
 
 /** Alıcı, USDT ödemesini yaptığını tx hash ile bildirir. */
 export async function reportOrderPayment(orderId: string, txHash: string): Promise<void> {
   const db = await ensureDb();
   await db.execute({
-    sql: "UPDATE orders SET tx_hash = ?, payment_reported_at = ?, updated_at = ? WHERE id = ?",
+    sql: "UPDATE orders SET tx_hash = ?, payment_reported_at = ?, status = 'PAID', updated_at = ? WHERE id = ?",
     args: [txHash, nowIso(), nowIso(), orderId],
   });
 }
@@ -848,7 +947,7 @@ export async function setOrderStatus(id: string, status: string): Promise<void> 
 export async function confirmOrderPayment(orderId: string): Promise<void> {
   const db = await ensureDb();
   await db.execute({
-    sql: "UPDATE orders SET payment_confirmed = 1, payment_confirmed_at = ?, updated_at = ? WHERE id = ?",
+    sql: "UPDATE orders SET payment_confirmed = 1, payment_confirmed_at = ?, status = 'DELIVERING', updated_at = ? WHERE id = ?",
     args: [nowIso(), nowIso(), orderId],
   });
 }
@@ -1242,6 +1341,21 @@ export async function placeTradeOrder(
   const round8 = (n: number) => Math.round(n * 1e8) / 1e8;
   let myRemaining = round8(input.qty);
   try {
+    /* Satış emri bakiye kilitler: sahip olunmayan ürün satılamaz */
+    if (input.side === "SELL") {
+      const h = await tx.execute({
+        sql: "SELECT available FROM holdings WHERE user_id = ? AND game_slug = ? AND product_key = ?",
+        args: [input.userId, input.gameSlug, input.productKey],
+      });
+      const avail = h.rows[0] ? num((h.rows[0] as Record<string, unknown>).available) : 0;
+      if (avail < input.qty) {
+        throw new Error("Yetersiz bakiye: satış emri için bu üründen yeterli bakiyeniz yok. Önce alım yaparak bakiye edinin.");
+      }
+      await tx.execute({
+        sql: "UPDATE holdings SET available = available - ?, locked = locked + ?, updated_at = ? WHERE user_id = ? AND game_slug = ? AND product_key = ?",
+        args: [input.qty, input.qty, t, input.userId, input.gameSlug, input.productKey],
+      });
+    }
     await tx.execute({
       sql: "INSERT INTO trade_orders (id, user_id, game_slug, product_key, product_name, side, price, qty, remaining, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)",
       args: [myId, input.userId, input.gameSlug, input.productKey, input.productName, input.side, input.price, input.qty, input.qty, t, t],
@@ -1281,10 +1395,31 @@ export async function placeTradeOrder(
 
       const settlementId = uid();
       await tx.execute({
-        sql: `INSERT INTO orders (id, listing_id, buyer_id, seller_id, qty, unit_price, total, status, buyer_note, pay_method, usdt_amount, usdt_rate, pay_address, pay_network, product_name, game_slug, created_at, updated_at)
-              VALUES (?, NULL, ?, ?, ?, ?, ?, 'PENDING', NULL, 'USDT', ?, ?, ?, ?, ?, ?, ?, ?)`,
-        args: [settlementId, buyerId, sellerId, fillQty, execPrice, total, usdtAmount, usdtRate, payAddress, payNetwork, input.productName, input.gameSlug, t, t],
+        sql: `INSERT INTO orders (id, listing_id, buyer_id, seller_id, qty, unit_price, total, status, buyer_note, pay_method, usdt_amount, usdt_rate, pay_address, pay_network, product_name, game_slug, product_key, created_at, updated_at)
+              VALUES (?, NULL, ?, ?, ?, ?, ?, 'PENDING', NULL, 'USDT', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [settlementId, buyerId, sellerId, fillQty, execPrice, total, usdtAmount, usdtRate, payAddress, payNetwork, input.productName, input.gameSlug, input.productKey, t, t],
       });
+
+      /* Bakiye transferi: satıcının kilidinden düş, alıcının kullanılabilirine ekle */
+      await tx.execute({
+        sql: "UPDATE holdings SET locked = MAX(0, locked - ?), updated_at = ? WHERE user_id = ? AND game_slug = ? AND product_key = ?",
+        args: [fillQty, t, sellerId, input.gameSlug, input.productKey],
+      });
+      const bh = await tx.execute({
+        sql: "SELECT id FROM holdings WHERE user_id = ? AND game_slug = ? AND product_key = ?",
+        args: [buyerId, input.gameSlug, input.productKey],
+      });
+      if (bh.rows[0]) {
+        await tx.execute({
+          sql: "UPDATE holdings SET available = available + ?, updated_at = ? WHERE user_id = ? AND game_slug = ? AND product_key = ?",
+          args: [fillQty, t, buyerId, input.gameSlug, input.productKey],
+        });
+      } else {
+        await tx.execute({
+          sql: "INSERT INTO holdings (id, user_id, game_slug, product_key, available, locked, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?)",
+          args: [uid(), buyerId, input.gameSlug, input.productKey, fillQty, t],
+        });
+      }
 
       const tradeId = uid();
       await tx.execute({
@@ -1340,11 +1475,59 @@ export async function listMyTradeOrders(userId: string): Promise<TradeOrderRow[]
 
 export async function cancelTradeOrder(id: string, userId: string): Promise<TradeOrderRow | null> {
   const db = await ensureDb();
-  await db.execute({
-    sql: "UPDATE trade_orders SET status = 'CANCELLED', updated_at = ? WHERE id = ? AND user_id = ? AND status IN ('OPEN', 'PARTIAL')",
-    args: [nowIso(), id, userId],
-  });
+  const existing = await getTradeOrderById(id);
+  if (!existing || existing.userId !== userId) return existing;
+  if (existing.status !== "OPEN" && existing.status !== "PARTIAL") return existing;
+  const tx = await db.transaction("write");
+  const t = nowIso();
+  try {
+    await tx.execute({
+      sql: "UPDATE trade_orders SET status = 'CANCELLED', updated_at = ? WHERE id = ? AND user_id = ? AND status IN ('OPEN', 'PARTIAL')",
+      args: [t, id, userId],
+    });
+    /* Satış emri iptalinde kilidi bakiyeye geri aç */
+    if (existing.side === "SELL" && existing.remaining > 0) {
+      await tx.execute({
+        sql: "UPDATE holdings SET locked = MAX(0, locked - ?), available = available + ?, updated_at = ? WHERE user_id = ? AND game_slug = ? AND product_key = ?",
+        args: [existing.remaining, existing.remaining, t, userId, existing.gameSlug, existing.productKey],
+      });
+    }
+    await tx.commit();
+  } catch (e) {
+    try { await tx.rollback(); } catch { /* ignore */ }
+    throw e;
+  }
   return getTradeOrderById(id);
+}
+
+/* ---------------- Bakiye defteri (holdings) ---------------- */
+
+export interface HoldingRow {
+  userId: string;
+  gameSlug: string;
+  productKey: string;
+  available: number;
+  locked: number;
+  updatedAt: string;
+}
+
+export async function listHoldings(userId: string): Promise<HoldingRow[]> {
+  const db = await ensureDb();
+  const r = await db.execute({
+    sql: "SELECT * FROM holdings WHERE user_id = ? AND (available > 0 OR locked > 0) ORDER BY game_slug, product_key",
+    args: [userId],
+  });
+  return r.rows.map((row) => {
+    const x = row as Record<string, unknown>;
+    return {
+      userId: str(x.user_id),
+      gameSlug: str(x.game_slug),
+      productKey: str(x.product_key),
+      available: num(x.available),
+      locked: num(x.locked),
+      updatedAt: str(x.updated_at),
+    };
+  });
 }
 
 export interface BookLevel {

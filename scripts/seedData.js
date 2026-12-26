@@ -210,17 +210,17 @@ const SERVERS = [
   { id: "srv-val-eu", name: "EU", gameId: "game-val" },
 ];
 
-/* Satıcılar: enucuzgb'de fiyat veren kaynaklar (demo hesaplar) */
+/* Satıcılar (demo hesaplar) */
 const SELLERS = [
-  { id: "user-sonteklif", email: "sonteklif@gamefx.io", name: "Sonteklif", discord: "sonteklif", city: "İstanbul" },
-  { id: "user-bynogame", email: "bynogame@gamefx.io", name: "ByNoGame", discord: "bynogame", city: "Ankara" },
-  { id: "user-kopazar", email: "kopazar@gamefx.io", name: "KoPazar", discord: "kopazar", city: "İzmir" },
-  { id: "user-klasgame", email: "klasgame@gamefx.io", name: "KlasGame", discord: "klasgame", city: "Bursa" },
-  { id: "user-oyuneks", email: "oyuneks@gamefx.io", name: "OyunEks", discord: "oyuneks", city: "Antalya" },
-  { id: "user-gamesatis", email: "gamesatis@gamefx.io", name: "GameSatis", discord: "gamesatis", city: "Konya" },
-  { id: "user-bursagb", email: "bursagb@gamefx.io", name: "BursaGB", discord: "bursagb", city: "Bursa" },
+  { id: "user-altinpazar", email: "altinpazar@gamefx.io", name: "AltınPazar", discord: "altinpazar", city: "İstanbul" },
+  { id: "user-oyundeposu", email: "oyundeposu@gamefx.io", name: "OyunDeposu", discord: "oyundeposu", city: "Ankara" },
+  { id: "user-hizlipazar", email: "hizlipazar@gamefx.io", name: "HızlıPazar", discord: "hizlipazar", city: "İzmir" },
+  { id: "user-garantioyun", email: "garanti-oyun@gamefx.io", name: "GarantiOyun", discord: "garanti.oyun", city: "Bursa" },
+  { id: "user-efsaneoyun", email: "efsaneoyun@gamefx.io", name: "EfsaneOyun", discord: "efsaneoyun", city: "Antalya" },
+  { id: "user-oyunkrali", email: "oyunkrali@gamefx.io", name: "OyunKralı", discord: "oyunkrali", city: "Konya" },
+  { id: "user-uludaggolden", email: "uludaggolden@gamefx.io", name: "UludağGolden", discord: "uludaggolden", city: "Bursa" },
   { id: "user-kabasakal", email: "kabasakal@gamefx.io", name: "Kabasakal", discord: "kabasakal", city: "Trabzon" },
-  { id: "user-oyunfor", email: "oyunfor@gamefx.io", name: "OyunFor", discord: "oyunfor", city: "Eskişehir" },
+  { id: "user-oyunarenasi", email: "oyunarenasi@gamefx.io", name: "OyunArenası", discord: "oyunarenasi", city: "Eskişehir" },
 ];
 
 const PLAYERS = [
@@ -255,19 +255,19 @@ const WALLET_USERS = new Set([...SELLERS.map((s) => s.id), "user-demo"]);
 const LISTINGS = [
   // GB satış ilanları (satıcılar) — fiyatlar Aralık 2026 gerçek piyasa seviyesine göre:
   // yeni 1M sunucuları (ATLAS/ORACLE/LUNA/CARNAC) ~1.150-1.500 ₺/GB, eski 10M sunucuları ~235-363 ₺/GB.
-  ["user-sonteklif", "srv-atlas", "GB", "Gold Bar (GB) — ATLAS", "Gold Bar (GB)", "gb", 1200, 850, "1 GB"],
-  ["user-bynogame", "srv-oracle", "GB", "Gold Bar (GB) — ORACLE", "Gold Bar (GB)", "gb", 1360, 600, "1 GB"],
-  ["user-klasgame", "srv-luna", "GB", "Gold Bar (GB) — LUNA", "Gold Bar (GB)", "gb", 1150, 400, "1 GB"],
-  ["user-oyunfor", "srv-carnac", "GB", "Gold Bar (GB) — CARNAC", "Gold Bar (GB)", "gb", 1500, 500, "1 GB"],
-  ["user-kopazar", "srv-destan", "GB", "Gold Bar (GB) — DESTAN", "Gold Bar (GB)", "gb", 363, 300, "1 GB"],
-  ["user-bursagb", "srv-zerobirlesik", "GB", "Gold Bar (GB) — ZEROBİRLEŞİK", "Gold Bar (GB)", "gb", 237, 450, "1 GB"],
-  ["user-gamesatis", "srv-minark", "GB", "Gold Bar (GB) — MINARK", "Gold Bar (GB)", "gb", 240, 250, "1 GB"],
+  ["user-altinpazar", "srv-atlas", "GB", "Gold Bar (GB) — ATLAS", "Gold Bar (GB)", "gb", 1200, 850, "1 GB"],
+  ["user-oyundeposu", "srv-oracle", "GB", "Gold Bar (GB) — ORACLE", "Gold Bar (GB)", "gb", 1360, 600, "1 GB"],
+  ["user-garantioyun", "srv-luna", "GB", "Gold Bar (GB) — LUNA", "Gold Bar (GB)", "gb", 1150, 400, "1 GB"],
+  ["user-oyunarenasi", "srv-carnac", "GB", "Gold Bar (GB) — CARNAC", "Gold Bar (GB)", "gb", 1500, 500, "1 GB"],
+  ["user-hizlipazar", "srv-destan", "GB", "Gold Bar (GB) — DESTAN", "Gold Bar (GB)", "gb", 363, 300, "1 GB"],
+  ["user-uludaggolden", "srv-zerobirlesik", "GB", "Gold Bar (GB) — ZEROBİRLEŞİK", "Gold Bar (GB)", "gb", 237, 450, "1 GB"],
+  ["user-oyunkrali", "srv-minark", "GB", "Gold Bar (GB) — MINARK", "Gold Bar (GB)", "gb", 240, 250, "1 GB"],
   ["user-kabasakal", "srv-dryads", "GB", "Gold Bar (GB) — DRYADS", "Gold Bar (GB)", "gb", 235, 350, "1 GB"],
-  ["user-oyuneks", "srv-oreads", "GB", "Gold Bar (GB) — OREADS", "Gold Bar (GB)", "gb", 325, 200, "1 GB"],
-  ["user-sonteklif", "srv-gokturk", "GB", "Gold Bar (GB) — GÖKTÜRK", "Gold Bar (GB)", "gb", 335, 700, "1 GB"],
-  ["user-bynogame", "srv-ares", "GB", "Gold Bar (GB) — ARES", "Gold Bar (GB)", "gb", 310, 500, "1 GB"],
-  ["user-oyuneks", "srv-gordon", "GB", "Gold Bar (GB) — GORDON", "Gold Bar (GB)", "gb", 300, 300, "1 GB"],
-  ["user-klasgame", "srv-zenon", "GB", "Gold Bar (GB) — ZENON", "Gold Bar (GB)", "gb", 320, 400, "1 GB"],
+  ["user-efsaneoyun", "srv-oreads", "GB", "Gold Bar (GB) — OREADS", "Gold Bar (GB)", "gb", 325, 200, "1 GB"],
+  ["user-altinpazar", "srv-gokturk", "GB", "Gold Bar (GB) — GÖKTÜRK", "Gold Bar (GB)", "gb", 335, 700, "1 GB"],
+  ["user-oyundeposu", "srv-ares", "GB", "Gold Bar (GB) — ARES", "Gold Bar (GB)", "gb", 310, 500, "1 GB"],
+  ["user-efsaneoyun", "srv-gordon", "GB", "Gold Bar (GB) — GORDON", "Gold Bar (GB)", "gb", 300, 300, "1 GB"],
+  ["user-garantioyun", "srv-zenon", "GB", "Gold Bar (GB) — ZENON", "Gold Bar (GB)", "gb", 320, 400, "1 GB"],
   // Knight Online eşyaları (oyuncular)
   ["user-knightking", "srv-atlas", "ITEM", "+8 Enion Bow — ATLAS", "+8 Enion Bow", "bow", 21500, 1, "adet"],
   ["user-goblinslayer", "srv-carnac", "ITEM", "+7 Lobo Hammer — CARNAC", "+7 Lobo Hammer", "hammer", 27000, 1, "adet"],
@@ -286,26 +286,26 @@ const LISTINGS = [
   ["user-deeptrader", "srv-zenon", "ITEM", "Magic Ring — ZENON", "Magic Ring", "ring", 6200, 2, "adet"],
   ["user-lyna", "srv-gokturk", "PET", "Phoenix Pet — GÖKTÜRK", "Phoenix Pet", "pet", 15000, 1, "adet"],
   // Knight Cash
-  ["user-sonteklif", "srv-atlas", "KC", "Knight Cash 100 KC — ATLAS", "Knight Cash (100 KC)", "kc", 65, 40, "100 KC paketi"],
-  ["user-bynogame", "srv-oracle", "KC", "Knight Cash 500 KC — ORACLE", "Knight Cash (500 KC)", "kc", 315, 12, "500 KC paketi"],
-  ["user-klasgame", "srv-luna", "KC", "Knight Cash 100 KC — LUNA", "Knight Cash (100 KC)", "kc", 63, 25, "100 KC paketi"],
+  ["user-altinpazar", "srv-atlas", "KC", "Knight Cash 100 KC — ATLAS", "Knight Cash (100 KC)", "kc", 65, 40, "100 KC paketi"],
+  ["user-oyundeposu", "srv-oracle", "KC", "Knight Cash 500 KC — ORACLE", "Knight Cash (500 KC)", "kc", 315, 12, "500 KC paketi"],
+  ["user-garantioyun", "srv-luna", "KC", "Knight Cash 100 KC — LUNA", "Knight Cash (100 KC)", "kc", 63, 25, "100 KC paketi"],
   // CS2 eşyaları (borsa terminali ürünleri)
   ["user-deeptrader", "srv-cs2-steam", "ITEM", "AK-47 | Redline (Field-Tested)", "AK-47 | Redline (Field-Tested)", "item", 4500, 3, "adet"],
   ["user-deeptrader", "srv-cs2-steam", "ITEM", "AWP | Asiimov (Field-Tested)", "AWP | Asiimov (Field-Tested)", "item", 9500, 2, "adet"],
-  ["user-sonteklif", "srv-cs2-steam", "ITEM", "Karambit | Doppler (Factory New)", "Karambit | Doppler (Factory New)", "sword", 85000, 1, "adet"],
+  ["user-altinpazar", "srv-cs2-steam", "ITEM", "Karambit | Doppler (Factory New)", "Karambit | Doppler (Factory New)", "sword", 85000, 1, "adet"],
   ["user-deeptrader", "srv-cs2-steam", "ITEM", "M4A1-S | Hyper Beast (Minimal Wear)", "M4A1-S | Hyper Beast (Minimal Wear)", "item", 6200, 2, "adet"],
-  ["user-sonteklif", "srv-cs2-steam", "ITEM", "Sport Gloves | Vice (Minimal Wear)", "Sport Gloves | Vice (Minimal Wear)", "item", 210000, 1, "adet"],
+  ["user-altinpazar", "srv-cs2-steam", "ITEM", "Sport Gloves | Vice (Minimal Wear)", "Sport Gloves | Vice (Minimal Wear)", "item", 210000, 1, "adet"],
   // PUBG Mobile UC (oyun parası)
-  ["user-sonteklif", "srv-pubgm-mobil", "CURRENCY", "PUBG Mobile UC 60", "UC 60", "kc", 34, 200, "60 UC"],
-  ["user-sonteklif", "srv-pubgm-mobil", "CURRENCY", "PUBG Mobile UC 325", "UC 325", "kc", 175, 150, "325 UC"],
-  ["user-klasgame", "srv-pubgm-mobil", "CURRENCY", "PUBG Mobile UC 660", "UC 660", "kc", 345, 120, "660 UC"],
+  ["user-altinpazar", "srv-pubgm-mobil", "CURRENCY", "PUBG Mobile UC 60", "UC 60", "kc", 34, 200, "60 UC"],
+  ["user-altinpazar", "srv-pubgm-mobil", "CURRENCY", "PUBG Mobile UC 325", "UC 325", "kc", 175, 150, "325 UC"],
+  ["user-garantioyun", "srv-pubgm-mobil", "CURRENCY", "PUBG Mobile UC 660", "UC 660", "kc", 345, 120, "660 UC"],
   // League of Legends (RP + karakter/hesap)
-  ["user-klasgame", "srv-lol-tr", "CURRENCY", "LoL RP 1380", "RP 1380", "kc", 450, 80, "1380 RP"],
-  ["user-klasgame", "srv-lol-tr", "CURRENCY", "LoL RP 2800", "RP 2800", "kc", 890, 60, "2800 RP"],
+  ["user-garantioyun", "srv-lol-tr", "CURRENCY", "LoL RP 1380", "RP 1380", "kc", 450, 80, "1380 RP"],
+  ["user-garantioyun", "srv-lol-tr", "CURRENCY", "LoL RP 2800", "RP 2800", "kc", 890, 60, "2800 RP"],
   ["user-lyna", "srv-lol-tr", "ACCOUNT", "LoL Hesap — Challenger TR (Tüm Şampiyonlar)", "Challenger Hesap (TR)", "item", 18500, 1, "hesap"],
   // Valorant VP
-  ["user-bynogame", "srv-val-eu", "CURRENCY", "Valorant VP 475", "VP 475", "kc", 165, 200, "475 VP"],
-  ["user-bynogame", "srv-val-eu", "CURRENCY", "Valorant VP 1000", "VP 1000", "kc", 330, 150, "1000 VP"],
+  ["user-oyundeposu", "srv-val-eu", "CURRENCY", "Valorant VP 475", "VP 475", "kc", 165, 200, "475 VP"],
+  ["user-oyundeposu", "srv-val-eu", "CURRENCY", "Valorant VP 1000", "VP 1000", "kc", 330, 150, "1000 VP"],
 ];
 
 const serverGame = Object.fromEntries(SERVERS.map((s) => [s.id, s.gameId]));
@@ -431,7 +431,7 @@ async function runSeed(client) {
   /* Demo geçmiş: tamamlanmış siparişler + yorumlar + mesajlar */
   const orders = [
     // [id, listingId, buyer, seller, qty, status, daysAgo]
-    ["ord-1", "lst-1", "user-knightking", "user-sonteklif", 100, "COMPLETED", 5],
+    ["ord-1", "lst-1", "user-knightking", "user-altinpazar", 100, "COMPLETED", 5],
     ["ord-2", "lst-14", "user-lyna", "user-knightking", 1, "COMPLETED", 3],
     ["ord-3", "lst-24", "user-deeptrader", "user-risebaron", 1, "COMPLETED", 2],
     ["ord-4", "lst-16", "user-goblinslayer", "user-lyna", 1, "PENDING", 0],
@@ -461,7 +461,7 @@ async function runSeed(client) {
     );
   }
   const reviews = [
-    ["rev-1", "ord-1", "user-knightking", "user-sonteklif", 5, "GB'ler 5 dakikada teslim edildi, sorunsuz."],
+    ["rev-1", "ord-1", "user-knightking", "user-altinpazar", 5, "GB'ler 5 dakikada teslim edildi, sorunsuz."],
     ["rev-2", "ord-2", "user-lyna", "user-knightking", 4, "Yayın temizdi, iletişim hızlıydı."],
     ["rev-3", "ord-3", "user-deeptrader", "user-risebaron", 5, "Güvenilir satıcı, tavsiye ederim."],
   ];
@@ -470,7 +470,7 @@ async function runSeed(client) {
   }
   const messages = [
     ["msg-1", "ord-1", "user-knightking", "Merhaba, 100 GB alım için sipariş oluşturdum."],
-    ["msg-2", "ord-1", "user-sonteklif", "Merhaba, GC'ye geçtim bile. İyi oyunlar!"],
+    ["msg-2", "ord-1", "user-altinpazar", "Merhaba, GC'ye geçtim bile. İyi oyunlar!"],
   ];
   for (const m of messages) {
     await exec("INSERT INTO messages (id, order_id, sender_id, body, created_at) VALUES (?, ?, ?, ?, ?)", [...m, iso(5, 2)]);

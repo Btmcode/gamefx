@@ -71,6 +71,7 @@ export async function GET() {
         lastAt: stats.lastAt,
         change24hPct: stats.change24hPct,
         trades24h: stats.trades24h,
+        volume24h: stats.volume24h,
         bestBid: stats.bestBid ?? sourceBuy,
         bestAsk: stats.bestAsk ?? sourceSell,
         sourceBuy,

@@ -1406,6 +1406,7 @@ export interface InstrumentStats {
   lastAt: string | null;
   change24hPct: number | null;
   trades24h: number;
+  volume24h: number;
   bestBid: number | null;
   bestAsk: number | null;
 }
@@ -1425,7 +1426,7 @@ export async function getInstrumentStats(
     args: [gameSlug, productKey, cutoff],
   });
   const cnt = await db.execute({
-    sql: "SELECT COUNT(*) AS c FROM trades WHERE game_slug = ? AND product_key = ? AND created_at > ?",
+    sql: "SELECT COUNT(*) AS c, COALESCE(SUM(price * qty), 0) AS v FROM trades WHERE game_slug = ? AND product_key = ? AND created_at > ?",
     args: [gameSlug, productKey, cutoff],
   });
   const bid = await db.execute({
@@ -1450,6 +1451,7 @@ export async function getInstrumentStats(
         ? Math.round(((lastPrice - refPrice) / refPrice) * 10000) / 100
         : null,
     trades24h: num((cnt.rows[0] as Record<string, unknown> | undefined)?.c),
+    volume24h: num((cnt.rows[0] as Record<string, unknown> | undefined)?.v),
     bestBid: bidP == null ? null : num(bidP),
     bestAsk: askP == null ? null : num(askP),
   };

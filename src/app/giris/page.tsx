@@ -85,7 +85,7 @@ function LoginForm() {
         <br />
         Alıcı: <span className="font-mono text-slate-200">gamefx_demo@gamefx.io</span>
         <br />
-        Satıcı: <span className="font-mono text-slate-200">sonteklif@gamefx.io</span>
+        Satıcı: <span className="font-mono text-slate-200">altinpazar@gamefx.io</span>
       </div>
     </form>
   );

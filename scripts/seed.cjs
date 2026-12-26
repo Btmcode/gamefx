@@ -23,7 +23,7 @@ const DB_URL =
     counts[t] = Number(r.rows[0].c);
   }
   console.log("✅ Seed tamamlandı:", counts);
-  console.log("   Demo hesaplar (şifre: demo1234) — örn: gamefx_demo@gamefx.io, sonteklif@gamefx.io");
+  console.log("   Demo hesaplar (şifre: demo1234) — örn: gamefx_demo@gamefx.io, altinpazar@gamefx.io");
   client.close();
 })().catch((e) => {
   console.error(e);

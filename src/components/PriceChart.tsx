@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { fmtTRY, fmtNum } from "@/lib/format";
 
 export interface ChartTrade {
@@ -33,6 +33,11 @@ const PLOT_H = 258;
 const VOL_TOP = 292;
 const VOL_H = 62;
 
+const UP = "#22c55e";
+const DOWN = "#ef4444";
+const GRID = "rgba(148,163,184,0.12)";
+const AXIS = "#7d8590";
+
 function bucketize(trades: ChartTrade[], intervalMin: number): Candle[] {
   const ms = intervalMin * 60000;
   const map = new Map<number, Candle>();
@@ -59,7 +64,14 @@ function niceTicks(min: number, max: number, n: number): number[] {
   return ticks;
 }
 
+function fmtT(t: number): string {
+  return new Date(t).toLocaleString("tr-TR", {
+    day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
+  });
+}
+
 function CandlesView({ candles }: { candles: Candle[] }) {
+  const [hover, setHover] = useState<number | null>(null);
   const visible = candles.slice(-110);
   const plotW = W - PAD_L - PAD_R;
   const minP = Math.min(...visible.map((c) => c.l));
@@ -73,51 +85,94 @@ function CandlesView({ candles }: { candles: Candle[] }) {
   const maxV = Math.max(1, ...visible.map((c) => c.v));
   const last = visible[visible.length - 1];
   const lastY = y(last.c);
-  const upColor = "#2ebd85";
-  const downColor = "#f6465d";
+  const active = hover != null ? visible[Math.min(hover, visible.length - 1)] : last;
+  const activeUp = active.c >= active.o;
+
+  const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const fx = (e.clientX - rect.left) / rect.width;
+    const svgX = fx * W;
+    const idx = Math.floor((svgX - PAD_L) / step);
+    setHover(Math.max(0, Math.min(visible.length - 1, idx)));
+  };
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Mum grafiği">
-      {niceTicks(lo, hi, 4).map((p, i) => (
-        <g key={i}>
-          <line x1={PAD_L} x2={W - PAD_R} y1={y(p)} y2={y(p)} stroke="#23262f" strokeWidth="1" />
-          <text x={W - PAD_R + 8} y={y(p) + 4} fontSize="11" fill="#8a8f98" fontFamily="monospace">
-            {fmtNum(p, p >= 100 ? 0 : 2)}
-          </text>
-        </g>
-      ))}
-      {visible.map((c, i) => {
-        const x = PAD_L + i * step + step / 2;
-        const up = c.c >= c.o;
-        const color = up ? upColor : downColor;
-        const vh = (c.v / maxV) * VOL_H;
-        return (
-          <g key={c.t}>
-            <line x1={x} x2={x} y1={y(c.h)} y2={y(c.l)} stroke={color} strokeWidth="1" />
-            <rect
-              x={x - bodyW / 2}
-              y={y(Math.max(c.o, c.c))}
-              width={bodyW}
-              height={Math.max(1, Math.abs(y(c.o) - y(c.c)))}
-              fill={color}
-            />
-            <rect x={x - bodyW / 2} y={VOL_TOP + VOL_H - vh} width={bodyW} height={vh} fill={color} opacity="0.45" />
+    <div
+      className="relative select-none"
+      onMouseMove={onMove}
+      onMouseLeave={() => setHover(null)}
+    >
+      <div className="pointer-events-none absolute left-2 top-2 z-10 rounded-lg bg-black/60 px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-slate-300 backdrop-blur-sm">
+        <span className="text-slate-400">{fmtT(active.t)}</span>
+        <span className="mx-1.5 text-slate-600">|</span>
+        Açılış <span className="tabular-nums">{fmtNum(active.o, active.o >= 100 ? 0 : 2)}</span>
+        <span className="mx-1.5 text-slate-600">|</span>
+        En Yüksek <span className="tabular-nums">{fmtNum(active.h, active.h >= 100 ? 0 : 2)}</span>
+        <span className="mx-1.5 text-slate-600">|</span>
+        En Düşük <span className="tabular-nums">{fmtNum(active.l, active.l >= 100 ? 0 : 2)}</span>
+        <span className="mx-1.5 text-slate-600">|</span>
+        Kapanış{" "}
+        <span className={`font-bold tabular-nums ${activeUp ? "text-up" : "text-down"}`}>
+          {fmtNum(active.c, active.c >= 100 ? 0 : 2)}
+        </span>
+        <span className="mx-1.5 text-slate-600">|</span>
+        Hacim <span className="tabular-nums">{fmtNum(active.v, active.v % 1 === 0 ? 0 : 2)}</span>
+      </div>
+
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Mum grafiği">
+        {niceTicks(lo, hi, 4).map((p, i) => (
+          <g key={i}>
+            <line x1={PAD_L} x2={W - PAD_R} y1={y(p)} y2={y(p)} stroke={GRID} strokeWidth="1" />
+            <text x={W - PAD_R + 8} y={y(p) + 4} fontSize="11" fill={AXIS} fontFamily="monospace">
+              {fmtNum(p, p >= 100 ? 0 : 2)}
+            </text>
           </g>
-        );
-      })}
-      <line x1={PAD_L} x2={W - PAD_R} y1={lastY} y2={lastY} stroke="#f0b90b" strokeWidth="1" strokeDasharray="4 3" opacity="0.8" />
-      <rect x={W - PAD_R + 2} y={lastY - 9} width={PAD_R - 6} height="18" rx="3" fill="#f0b90b" />
-      <text x={W - PAD_R + 6} y={lastY + 4} fontSize="11" fontWeight="700" fill="#111" fontFamily="monospace">
-        {fmtNum(last.c, last.c >= 100 ? 0 : 2)}₺
-      </text>
-      <line x1={PAD_L} x2={W - PAD_R} y1={VOL_TOP} y2={VOL_TOP} stroke="#23262f" strokeWidth="1" />
-      <text x={PAD_L} y={H - 4} fontSize="10" fill="#8a8f98">
-        {new Date(visible[0].t).toLocaleString("tr-TR")}
-      </text>
-      <text x={W - PAD_R} y={H - 4} fontSize="10" fill="#8a8f98" textAnchor="end">
-        {new Date(last.t).toLocaleString("tr-TR")}
-      </text>
-    </svg>
+        ))}
+        {visible.map((c, i) => {
+          const x = PAD_L + i * step + step / 2;
+          const up = c.c >= c.o;
+          const color = up ? UP : DOWN;
+          const vh = (c.v / maxV) * VOL_H;
+          const hot = hover === i;
+          return (
+            <g key={c.t} opacity={hover == null || hot ? 1 : 0.55}>
+              <line x1={x} x2={x} y1={y(c.h)} y2={y(c.l)} stroke={color} strokeWidth="1" />
+              <rect
+                x={x - bodyW / 2}
+                y={y(Math.max(c.o, c.c))}
+                width={bodyW}
+                height={Math.max(1, Math.abs(y(c.o) - y(c.c)))}
+                fill={color}
+              />
+              <rect x={x - bodyW / 2} y={VOL_TOP + VOL_H - vh} width={bodyW} height={vh} fill={color} opacity="0.45" />
+            </g>
+          );
+        })}
+        {hover != null && (
+          <line
+            x1={PAD_L + hover * step + step / 2}
+            x2={PAD_L + hover * step + step / 2}
+            y1={PAD_T}
+            y2={VOL_TOP + VOL_H}
+            stroke="rgba(226,232,240,0.35)"
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+        )}
+        <line x1={PAD_L} x2={W - PAD_R} y1={lastY} y2={lastY} stroke="#22d3a7" strokeWidth="1" strokeDasharray="4 3" opacity="0.85" />
+        <rect x={W - PAD_R + 2} y={lastY - 9} width={PAD_R - 6} height="18" rx="3" fill="#22d3a7" />
+        <text x={W - PAD_R + 6} y={lastY + 4} fontSize="11" fontWeight="700" fill="#0a0e17" fontFamily="monospace">
+          {fmtNum(last.c, last.c >= 100 ? 0 : 2)}₺
+        </text>
+        <line x1={PAD_L} x2={W - PAD_R} y1={VOL_TOP} y2={VOL_TOP} stroke={GRID} strokeWidth="1" />
+        <text x={PAD_L} y={H - 4} fontSize="10" fill={AXIS}>
+          {new Date(visible[0].t).toLocaleString("tr-TR")}
+        </text>
+        <text x={W - PAD_R} y={H - 4} fontSize="10" fill={AXIS} textAnchor="end">
+          {new Date(last.t).toLocaleString("tr-TR")}
+        </text>
+      </svg>
+    </div>
   );
 }
 
@@ -150,18 +205,18 @@ function LineView({ points }: { points: ChartPoint[] }) {
     <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Fiyat çizgisi">
       {niceTicks(lo, hi, 4).map((p, i) => (
         <g key={i}>
-          <line x1={PAD_L} x2={W - PAD_R} y1={y(p)} y2={y(p)} stroke="#23262f" strokeWidth="1" />
-          <text x={W - PAD_R + 8} y={y(p) + 4} fontSize="11" fill="#8a8f98" fontFamily="monospace">
+          <line x1={PAD_L} x2={W - PAD_R} y1={y(p)} y2={y(p)} stroke={GRID} strokeWidth="1" />
+          <text x={W - PAD_R + 8} y={y(p) + 4} fontSize="11" fill={AXIS} fontFamily="monospace">
             {fmtNum(p, p >= 100 ? 0 : 2)}
           </text>
         </g>
       ))}
-      <polyline points={line} fill="none" stroke="#f0b90b" strokeWidth="2" />
-      <circle cx={x(new Date(last.at).getTime())} cy={y(val(last))} r="3.5" fill="#f0b90b" />
-      <text x={PAD_L} y={H - 4} fontSize="10" fill="#8a8f98">
-        {new Date(series[0].at).toLocaleString("tr-TR")} (kaynak geçmişi)
+      <polyline points={line} fill="none" stroke="#22d3a7" strokeWidth="2" />
+      <circle cx={x(new Date(last.at).getTime())} cy={y(val(last))} r="3.5" fill="#22d3a7" />
+      <text x={PAD_L} y={H - 4} fontSize="10" fill={AXIS}>
+        {new Date(series[0].at).toLocaleString("tr-TR")} (fiyat geçmişi)
       </text>
-      <text x={W - PAD_R} y={H - 4} fontSize="10" fill="#8a8f98" textAnchor="end">
+      <text x={W - PAD_R} y={H - 4} fontSize="10" fill={AXIS} textAnchor="end">
         {new Date(last.at).toLocaleString("tr-TR")}
       </text>
     </svg>

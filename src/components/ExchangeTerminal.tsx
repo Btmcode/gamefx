@@ -18,6 +18,7 @@ export interface Instrument {
   lastAt: string | null;
   change24hPct: number | null;
   trades24h: number;
+  volume24h?: number;
   bestBid: number | null;
   bestAsk: number | null;
   sourceBuy: number | null;
@@ -69,6 +70,14 @@ const AUTO_REFRESH_MS = 15000;
 
 const dec = (n: number | null | undefined) => (n != null && n >= 100 ? 0 : 2);
 
+/* Buyuk tutari kisalt: 1.234.567 -> 1,23M ; 12.345 -> 12,3B */
+function fmtCompactTRY(n: number | null | undefined): string {
+  if (n == null) return "—";
+  if (n >= 1_000_000) return `₺${fmtNum(n / 1_000_000, 2)}M`;
+  if (n >= 10_000) return `₺${fmtNum(n / 1000, 1)}B`;
+  return fmtTRY(n);
+}
+
 /* Türkçe duyarlı küçük harf (İ→i, I→ı) */
 function trLower(s: string): string {
   return s.replace(/İ/g, "i").replace(/I/g, "ı").toLowerCase();
@@ -83,7 +92,6 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
   const [sourcePoints, setSourcePoints] = useState<ChartPoint[]>([]);
   const [recentTrades, setRecentTrades] = useState<RecentTrade[]>([]);
   const [book, setBook] = useState<{ bids: BookLevel[]; asks: BookLevel[] }>({ bids: [], asks: [] });
-  const [sourceBest, setSourceBest] = useState<{ buy: number | null; sell: number | null } | null>(null);
   const [intervalMin, setIntervalMin] = useState<number>(60);
   const [loadingChart, setLoadingChart] = useState(false);
 
@@ -99,7 +107,6 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
 
   const [search, setSearch] = useState("");
   const [now, setNow] = useState(() => Date.now());
-  const [dismissedBanner, setDismissedBanner] = useState(false);
 
   const selected = useMemo(
     () => instruments.find((i) => `${i.gameSlug}::${i.productKey}` === selectedKey),
@@ -149,7 +156,6 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
       if (bookRes.ok) {
         const b = await bookRes.json();
         setBook({ bids: b.bids ?? [], asks: b.asks ?? [] });
-        setSourceBest(b.sourceBest ?? null);
       }
       if (tradesRes.ok) setRecentTrades((await tradesRes.json()) as RecentTrade[]);
       if (full) {
@@ -182,6 +188,22 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
     loadInstruments();
   }, [loadInstruments]);
 
+  /* URL parametresi varsa (?game=&product=) o ürünü seç (/borsa satırlarından gelir) */
+  const urlAppliedRef = useRef(false);
+  useEffect(() => {
+    if (urlAppliedRef.current || instruments.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const g = params.get("game");
+    const pr = params.get("product");
+    if (g && pr) {
+      const key = `${g}::${pr}`;
+      if (instruments.some((i) => `${i.gameSlug}::${i.productKey}` === key)) {
+        setSelectedKey(key);
+        urlAppliedRef.current = true;
+      }
+    }
+  }, [instruments]);
+
   useEffect(() => {
     loadPair(selected, true);
     setLastFills([]);
@@ -207,6 +229,20 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
   const askTop = book.asks[0]?.price ?? null;
   const bidTop = book.bids[0]?.price ?? null;
   const spread = askTop != null && bidTop != null ? askTop - bidTop : null;
+
+  /* Emir defteri derinliği: kümülatif miktar haritaları (arka plan çubukları için) */
+  const cumAsk = useMemo(() => {
+    const m = new Map<number, number>();
+    let s = 0;
+    for (const a of book.asks) { s += a.qty; m.set(a.price, s); }
+    return { map: m, total: s };
+  }, [book.asks]);
+  const cumBid = useMemo(() => {
+    const m = new Map<number, number>();
+    let s = 0;
+    for (const b of book.bids) { s += b.qty; m.set(b.price, s); }
+    return { map: m, total: s };
+  }, [book.bids]);
 
   const fillPrice = (p: number) => {
     setPriceInput(String(p).replace(".", ","));
@@ -295,28 +331,19 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
   const lastTradeAt = recentTrades[0]?.createdAt ?? selected?.lastAt ?? null;
   const secsSince = lastTradeAt ? Math.max(0, Math.floor((now - new Date(lastTradeAt).getTime()) / 1000)) : null;
 
+  /* Oyun bazlı gruplar (liste başlıkları için) */
+  const groupedInstruments = useMemo(() => {
+    const groups: { gameSlug: string; gameName: string; gameColor: string; items: Instrument[] }[] = [];
+    for (const i of filteredInstruments) {
+      const last = groups[groups.length - 1];
+      if (last && last.gameSlug === i.gameSlug) last.items.push(i);
+      else groups.push({ gameSlug: i.gameSlug, gameName: i.gameName, gameColor: i.gameColor, items: [i] });
+    }
+    return groups;
+  }, [filteredInstruments]);
+
   return (
     <div>
-      {!dismissedBanner && (
-        <div className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-brand/30 bg-brand/10 px-4 py-3 text-sm">
-          <p>
-            <span className="font-semibold text-brand">Borsa terminali:</span> gerçek kullanıcılar arası limit emir
-            eşleşmesi. Eşleşen her işlem USDT takas siparişine dönüşür; ödemeyi{" "}
-            <a href="/siparisler" className="text-brand underline">
-              Siparişlerim
-            </a>{" "}
-            sayfasından takip edin.
-          </p>
-          <button
-            onClick={() => setDismissedBanner(true)}
-            className="shrink-0 rounded-md px-2 py-0.5 text-muted hover:bg-white/10 hover:text-white"
-            aria-label="Kapat"
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
       <div className="grid gap-4 lg:grid-cols-[280px_1fr_300px]">
         {/* ---- Sol: ürün listesi ---- */}
         <aside className="rounded-2xl border border-border bg-panel p-3">
@@ -332,49 +359,57 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
             <p className="px-1 py-4 text-sm text-muted">Sonuç bulunamadı.</p>
           ) : (
             <div className="max-h-[720px] space-y-0.5 overflow-y-auto pr-1">
-              {filteredInstruments.map((i) => {
-                const key = `${i.gameSlug}::${i.productKey}`;
-                const active = key === selectedKey;
-                const price = i.lastPrice;
-                const chg = i.change24hPct;
-                return (
-                  <button
-                    key={key}
-                    onClick={() => setSelectedKey(key)}
-                    className={`w-full rounded-lg px-2.5 py-2 text-left transition hover:bg-white/5 ${
-                      active ? "bg-brand/15 ring-1 ring-brand/40" : ""
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="flex h-6 min-w-9 items-center justify-center rounded px-1 text-[10px] font-bold"
-                        style={{ backgroundColor: `${i.gameColor}26`, color: i.gameColor }}
-                      >
-                        {i.gameShort}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                        {i.type === "GB" ? i.productKey.slice(3) : i.productName}
-                      </span>
-                      <span
-                        className={`text-xs font-semibold tabular-nums ${
-                          chg == null ? "text-muted" : chg >= 0 ? "text-up" : "text-down"
+              {groupedInstruments.map((grp) => (
+                <div key={grp.gameSlug} className="mb-2 last:mb-0">
+                  <p className="px-2 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-muted">
+                    {grp.gameName}
+                  </p>
+                  {grp.items.map((i) => {
+                    const key = `${i.gameSlug}::${i.productKey}`;
+                    const active = key === selectedKey;
+                    const chg = i.change24hPct;
+                    return (
+                      <button
+                        key={key}
+                        onClick={() => setSelectedKey(key)}
+                        className={`w-full rounded-lg px-2.5 py-2 text-left transition hover:bg-white/5 ${
+                          active ? "bg-brand/15 ring-1 ring-brand/40" : ""
                         }`}
                       >
-                        {chg == null ? "—" : `${chg >= 0 ? "+" : ""}%${fmtNum(Math.abs(chg), 1)}`}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 flex items-baseline justify-between pl-11 text-xs text-muted">
-                      <span className="tabular-nums">{price != null ? `${fmtTRY(price)}` : "—"}</span>
-                      <span>{i.trades24h > 0 ? `${i.trades24h} işlem/24s` : ""}</span>
-                    </div>
-                  </button>
-                );
-              })}
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="flex h-6 min-w-9 items-center justify-center rounded px-1 text-[10px] font-bold"
+                            style={{ backgroundColor: `${i.gameColor}26`, color: i.gameColor }}
+                          >
+                            {i.gameShort}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                            {i.type === "GB" ? i.productKey.slice(3) : i.productName}
+                          </span>
+                          <span
+                            className={`text-xs font-semibold tabular-nums ${
+                              chg == null ? "text-muted" : chg >= 0 ? "text-up" : "text-down"
+                            }`}
+                          >
+                            {chg == null ? "—" : `${chg >= 0 ? "▲ +%": "▼ "}${fmtNum(Math.abs(chg), 1)}`}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex items-baseline justify-between pl-11 text-xs text-muted">
+                          <span className="tabular-nums text-slate-300">
+                            {i.lastPrice != null ? fmtTRY(i.lastPrice) : "—"}
+                          </span>
+                          <span>{i.trades24h > 0 ? `${i.trades24h} işlem/24s` : ""}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           )}
           <p className="mt-3 border-t border-border pt-3 text-xs leading-relaxed text-muted">
-            GB çiftleri ayrıca <a href="/borsa" className="text-brand underline">borsa fiyat sayfasında</a> kaynak
-            satıcılarıyla karşılaştırılır.
+            GB fiyatlarının topluluk sürümünü görmek için{" "}
+            <a href="/borsa" className="text-brand underline">GB Piyasa</a> sayfasına bakın.
           </p>
         </aside>
 
@@ -408,7 +443,7 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
                     <div className={`text-sm font-semibold tabular-nums ${changeColor}`}>
                       {selected.change24hPct == null
                         ? "24s değişim —"
-                        : `${selected.change24hPct >= 0 ? "+" : ""}%${fmtNum(Math.abs(selected.change24hPct), 1)}`}
+                        : `${selected.change24hPct >= 0 ? "▲ +" : "▼ "}%${fmtNum(Math.abs(selected.change24hPct), 1)}`}
                     </div>
                   </div>
                 </div>
@@ -432,15 +467,16 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
                       {spread != null ? fmtTRY(spread) : "—"}
                     </span>
                   </span>
-                  {sourceBest && (sourceBest.buy != null || sourceBest.sell != null) && (
-                    <span>
-                      Kaynak:{" "}
-                      <span className="tabular-nums text-brand">
-                        {sourceBest.buy != null ? fmtTRY(sourceBest.buy) : "—"} /{" "}
-                        {sourceBest.sell != null ? fmtTRY(sourceBest.sell) : "—"}
-                      </span>
+                  <span>
+                    24s Hacim:{" "}
+                    <span className="tabular-nums text-slate-300">
+                      {selected.volume24h ? fmtCompactTRY(selected.volume24h) : "—"}
                     </span>
-                  )}
+                  </span>
+                  <span>
+                    24s İşlem:{" "}
+                    <span className="tabular-nums text-slate-300">{selected.trades24h || "—"}</span>
+                  </span>
                   {secsSince != null && (
                     <span>
                       Son işlem: {secsSince < 60 ? `${secsSince} sn önce` : `${Math.floor(secsSince / 60)} dk önce`}
@@ -516,42 +552,68 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
         <aside className="space-y-4">
           <div className="rounded-2xl border border-border bg-panel p-4">
             <h3 className="mb-2 text-sm font-semibold">Emir defteri</h3>
-            <div className="space-y-0.5 font-mono text-xs tabular-nums">
-              {[...book.asks].reverse().map((a, i) => (
-                <button
-                  key={`a-${a.price}`}
-                  onClick={() => fillPrice(a.price)}
-                  title="Satış fiyatını forma al"
-                  className="flex w-full items-center justify-between rounded px-1.5 py-1 hover:bg-white/5"
-                >
-                  <span className="text-down">{fmtTRY(a.price)}</span>
-                  <span className="text-muted">{fmtNum(a.qty, a.qty % 1 === 0 ? 0 : 2)} × {a.count}</span>
-                  <span className={`h-2 ${i === 0 ? "w-2" : "w-1"}`} />
-                </button>
-              ))}
-              {book.asks.length === 0 && <p className="px-1.5 py-1 font-sans text-muted">Satış emri yok</p>}
-              <div className="my-1 border-t border-dashed border-border" />
-              <div className="flex items-center justify-between px-1.5 py-0.5 text-[11px] text-muted">
-                <span>
-                  Spread {spread != null ? fmtTRY(spread) : "—"}
-                </span>
-                <span>{selected?.unit}/₺</span>
-              </div>
-              {book.bids.map((b) => (
-                <button
-                  key={`b-${b.price}`}
-                  onClick={() => fillPrice(b.price)}
-                  title="Alış fiyatını forma al"
-                  className="flex w-full items-center justify-between rounded px-1.5 py-1 hover:bg-white/5"
-                >
-                  <span className="text-up">{fmtTRY(b.price)}</span>
-                  <span className="text-muted">{fmtNum(b.qty, b.qty % 1 === 0 ? 0 : 2)} × {b.count}</span>
-                  <span className="w-2" />
-                </button>
-              ))}
-              {book.bids.length === 0 && <p className="px-1.5 py-1 font-sans text-muted">Alış emri yok</p>}
+            <div className="mb-1 grid grid-cols-[1fr_auto_auto] gap-3 px-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <span>Fiyat (₺)</span>
+              <span className="text-right">Miktar</span>
+              <span className="w-16 text-right">Toplam</span>
             </div>
-            <p className="mt-2 text-[11px] text-muted">Fiyata tıklayınca form doldurulur.</p>
+            <div className="space-y-0.5 font-mono text-xs tabular-nums">
+              {[...book.asks].reverse().map((a) => {
+                const cum = cumAsk.map.get(a.price) ?? a.qty;
+                const w = cumAsk.total > 0 ? (cum / cumAsk.total) * 100 : 0;
+                return (
+                  <button
+                    key={`a-${a.price}`}
+                    onClick={() => fillPrice(a.price)}
+                    title="Bu fiyatı forma al"
+                    className="relative grid w-full grid-cols-[1fr_auto_auto] items-center gap-3 overflow-hidden rounded px-1.5 py-1 hover:bg-white/5"
+                  >
+                    <span className="pointer-events-none absolute inset-y-0 right-0 bg-down/15" style={{ width: `${w}%` }} />
+                    <span className="relative text-left font-medium text-down">{fmtTRY(a.price)}</span>
+                    <span className="relative text-right text-slate-200">
+                      {fmtNum(a.qty, a.qty % 1 === 0 ? 0 : 2)}
+                      <span className="ml-1 text-[10px] text-muted">×{a.count}</span>
+                    </span>
+                    <span className="relative w-16 text-right text-muted">{fmtNum(cum, cum % 1 === 0 ? 0 : 2)}</span>
+                  </button>
+                );
+              })}
+              {book.asks.length === 0 && (
+                <p className="px-1.5 py-2 font-sans text-xs text-muted">Satış tarafı boş — ilk satışı siz verin.</p>
+              )}
+              <div className="my-1.5 flex items-center justify-between border-y border-dashed border-border px-1.5 py-1 text-[11px] text-muted">
+                <span>
+                  Spread <span className="tabular-nums text-slate-300">{spread != null ? fmtTRY(spread) : "—"}</span>
+                </span>
+                <span>
+                  Son <span className="tabular-nums text-slate-300">{selected?.lastPrice != null ? fmtTRY(selected.lastPrice) : "—"}</span>
+                </span>
+              </div>
+              {book.bids.map((b) => {
+                const cum = cumBid.map.get(b.price) ?? b.qty;
+                const w = cumBid.total > 0 ? (cum / cumBid.total) * 100 : 0;
+                return (
+                  <button
+                    key={`b-${b.price}`}
+                    onClick={() => fillPrice(b.price)}
+                    title="Bu fiyatı forma al"
+                    className="relative grid w-full grid-cols-[1fr_auto_auto] items-center gap-3 overflow-hidden rounded px-1.5 py-1 hover:bg-white/5"
+                  >
+                    <span className="pointer-events-none absolute inset-y-0 right-0 bg-up/15" style={{ width: `${w}%` }} />
+                    <span className="relative text-left font-medium text-up">{fmtTRY(b.price)}</span>
+                    <span className="relative text-right text-slate-200">
+                      {fmtNum(b.qty, b.qty % 1 === 0 ? 0 : 2)}
+                      <span className="ml-1 text-[10px] text-muted">×{b.count}</span>
+                    </span>
+                    <span className="relative w-16 text-right text-muted">{fmtNum(cum, cum % 1 === 0 ? 0 : 2)}</span>
+                  </button>
+                );
+              })}
+              {book.bids.length === 0 && (
+                <p className="px-1.5 py-2 font-sans text-xs text-muted">Alış tarafı boş — ilk alışı siz verin.</p>
+              )}
+            </div>
+            <p className="mt-2 text-[11px] text-muted">Arka plandaki çubuklar kümülatif derinliği gösterir; fiyata tıklayınca form doldurulur.</p>
           </div>
 
           <div className="rounded-2xl border border-border bg-panel p-4">
@@ -589,8 +651,45 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
               onChange={(e) => setQtyInput(e.target.value)}
               inputMode="decimal"
               placeholder={selected?.type === "GB" ? "örn. 100" : "1"}
-              className="mb-3 w-full rounded-lg border border-border bg-black/30 px-3 py-2 text-sm tabular-nums outline-none focus:border-brand"
+              className="w-full rounded-lg border border-border bg-black/30 px-3 py-2 text-sm tabular-nums outline-none focus:border-brand"
             />
+            <div className="mb-3 mt-2 flex flex-wrap items-center gap-1.5">
+              {(selected?.type === "GB"
+                ? [10, 50, 100, 500, 1000]
+                : [1, 2, 3, 5, 10]
+              ).map((q) => (
+                <button
+                  key={q}
+                  onClick={() => setQtyInput(String(q))}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium tabular-nums transition ${
+                    qtyInput === String(q)
+                      ? "bg-brand font-bold text-black"
+                      : "bg-white/5 text-muted hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  {q}
+                </button>
+              ))}
+              <span className="mx-1 text-slate-700">|</span>
+              {askTop != null && (
+                <button
+                  onClick={() => fillPrice(askTop)}
+                  className="rounded-md bg-down/15 px-2.5 py-1 text-xs font-medium tabular-nums text-down transition hover:bg-down hover:text-black"
+                  title="En iyi satış fiyatını kullan (piyasa emri gibi)"
+                >
+                  Satıştan Al {fmtTRY(askTop)}
+                </button>
+              )}
+              {bidTop != null && (
+                <button
+                  onClick={() => fillPrice(bidTop)}
+                  className="rounded-md bg-up/15 px-2.5 py-1 text-xs font-medium tabular-nums text-up transition hover:bg-up hover:text-black"
+                  title="En iyi alış fiyatına sat"
+                >
+                  Alışa Sat {fmtTRY(bidTop)}
+                </button>
+              )}
+            </div>
 
             <div className="mb-3 flex items-center justify-between text-sm">
               <span className="text-muted">Toplam</span>

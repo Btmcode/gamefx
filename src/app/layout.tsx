@@ -25,7 +25,7 @@ export default async function RootLayout({
           gerçekleşir. Teslim almadan önce satıcıyla mesajlaşarak teyit edin, kişisel
           bilgilerinizi paylaşmayın.
           <span className="mx-1">·</span>
-          Enucuzgb.com tersine mühendislik analiziyle türetilmiştir; oyun şirketleriyle bağlantılı değildir.
+          Ödemeler USDT ile cüzdandan cüzdana gerçekleşir; platform fon tutmaz.
         </footer>
       </body>
     </html>

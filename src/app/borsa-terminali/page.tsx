@@ -15,7 +15,8 @@ export default function ExchangePage() {
   return (
     <main className="mx-auto w-full max-w-[1500px] px-3 py-6 sm:px-4">
       <header className="mb-5">
-        <h1 className="text-2xl font-extrabold sm:text-3xl">
+        <p className="panel-title">Canlı Borsa</p>
+        <h1 className="mt-1.5 text-2xl font-black tracking-tight sm:text-3xl">
           Borsa <span className="text-brand">Terminali</span>
         </h1>
         <p className="mt-1 max-w-3xl text-sm text-muted">

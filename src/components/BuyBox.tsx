@@ -33,15 +33,12 @@ export default function BuyBox({
 
   if (isOwner) {
     return (
-      <div className="rounded-xl border border-edge bg-panel p-5">
+      <div className="card-gfx p-5">
         <h3 className="mb-2 font-bold">Bu sizin ilanınız</h3>
         <p className="text-sm text-muted">
           İlanı düzenlemek veya durumunu değiştirmek için ilanlarım sayfasını kullanın.
         </p>
-        <Link
-          href="/ilanlarim"
-          className="mt-3 inline-block rounded-lg border border-edge px-4 py-2 text-sm font-semibold hover:bg-bg"
-        >
+        <Link href="/ilanlarim" className="btn-ghost mt-3">
           İlanlarımı Yönet →
         </Link>
       </div>
@@ -81,20 +78,17 @@ export default function BuyBox({
   }
 
   const inputCls =
-    "w-full rounded-lg border border-edge bg-bg px-3 py-2 font-mono text-white focus:border-brand focus:outline-none";
+    "w-full rounded-xl border border-edge bg-bg px-3 py-2.5 font-mono text-white tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20";
 
   return (
-    <div className="rounded-xl border border-edge bg-panel p-5">
-      <h3 className="mb-1 font-bold">Satın Al</h3>
-      <p className="mb-4 text-xs text-muted">
-        Satıcı: <span className="font-semibold text-slate-200">{sellerName}</span> · ödeme USDT ile,
-        doğrudan satıcının cüzdanına (3. parti firma yok). Sipariş satıcının onayına gider.
+    <div className="card-gfx p-5">
+      <h3 className="mb-1 text-lg font-bold">Satın Al</h3>
+      <p className="mb-4 text-xs leading-relaxed text-muted">
+        Satıcı: <span className="font-semibold text-slate-200">{sellerName}</span> · sipariş satıcı onayına
+        gider; ödeme onaydan sonra USDT ile yapılır, teslimi siz onaylayana kadar tamamlanmış sayılmaz.
       </p>
       {!loggedIn ? (
-        <Link
-          href={`/giris?next=/ilan/${listingId}`}
-          className="block rounded-lg bg-brand py-2.5 text-center font-bold text-bg transition hover:brightness-110"
-        >
+        <Link href={`/giris?next=/ilan/${listingId}`} className="btn-gold w-full">
           Sipariş için Giriş Yap
         </Link>
       ) : (
@@ -121,9 +115,9 @@ export default function BuyBox({
               className={inputCls}
             />
           </div>
-          <div className="flex justify-between border-t border-edge pt-3 text-sm">
+          <div className="flex items-center justify-between border-t border-edge pt-3 text-sm">
             <span className="text-muted">Toplam tutar</span>
-            <span className="font-mono font-black text-brand">{fmtTRY(total)}</span>
+            <span className="font-mono text-lg font-bold tabular-nums text-brand">{fmtTRY(total)}</span>
           </div>
           {error && (
             <p className="rounded-lg border border-down/40 bg-down/10 px-3 py-2 text-sm text-down">{error}</p>
@@ -131,7 +125,7 @@ export default function BuyBox({
           <button
             type="submit"
             disabled={busy || stock <= 0}
-            className="w-full rounded-lg bg-brand py-2.5 font-bold text-bg transition hover:brightness-110 disabled:opacity-50"
+            className="btn-gold w-full py-3"
           >
             {stock <= 0 ? "Stok Bitti" : busy ? "Sipariş oluşturuluyor..." : "Siparişi Oluştur"}
           </button>

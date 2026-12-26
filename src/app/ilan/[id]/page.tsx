@@ -45,20 +45,28 @@ export default async function ListingPage({ params }: { params: { id: string } }
       <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-edge bg-panel">
-              <AssetIcon icon={listing.icon} size={40} color={listing.gameColor} />
+            <div
+              className="relative flex h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-2xl border border-edge bg-panel2"
+              style={{
+                background: `radial-gradient(closest-side at 50% 65%, ${listing.gameColor}40, transparent), #12161F`,
+              }}
+            >
+              <AssetIcon icon={listing.icon} size={44} color={listing.gameColor} />
             </div>
             <div className="min-w-0">
-              <h1 className="text-2xl font-black leading-tight">{listing.title}</h1>
-              <p className="text-sm text-muted">
-                <span style={{ color: listing.gameColor }} className="font-semibold">
-                  {listing.gameName}
-                </span>{" "}
-                · {listing.serverName} · {CATEGORY_LABELS[listing.category] ?? listing.category}
+              <span
+                className="mb-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold"
+                style={{ backgroundColor: `${listing.gameColor}26`, color: listing.gameColor }}
+              >
+                {listing.gameShort}
+              </span>
+              <h1 className="text-2xl font-black leading-tight tracking-tight">{listing.title}</h1>
+              <p className="mt-0.5 text-sm text-muted">
+                {listing.gameName} · {listing.serverName} · {CATEGORY_LABELS[listing.category] ?? listing.category}
               </p>
             </div>
             <div className="ml-auto text-right">
-              <div className="font-mono text-3xl font-black text-brand">{fmtTRY(listing.price)}</div>
+              <div className="font-mono text-[28px] font-bold tabular-nums text-brand">{fmtTRY(listing.price)}</div>
               <div className="text-sm text-muted">/ {listing.unitLabel}</div>
             </div>
           </div>
@@ -70,7 +78,7 @@ export default async function ListingPage({ params }: { params: { id: string } }
             <Info label="Yayınlanma" value={new Date(listing.createdAt).toLocaleDateString("tr-TR")} />
           </div>
 
-          <div className="rounded-xl border border-edge bg-panel p-5">
+          <div className="card-gfx p-5">
             <h3 className="mb-2 font-bold">Açıklama</h3>
             <p className="whitespace-pre-line text-sm leading-relaxed text-slate-300">
               {listing.description || "Satıcı açıklama eklemedi. Detaylar için sipariş oluşturup mesajlaşabilirsiniz."}
@@ -80,7 +88,7 @@ export default async function ListingPage({ params }: { params: { id: string } }
             </p>
           </div>
 
-          <div className="rounded-xl border border-edge bg-panel p-5">
+          <div className="card-gfx p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-bold">Satıcı</h3>
@@ -140,7 +148,7 @@ export default async function ListingPage({ params }: { params: { id: string } }
             loggedIn={!!session}
             sellerName={listing.sellerName}
           />
-          <div className="mt-4 rounded-xl border border-edge bg-panel p-4 text-xs leading-relaxed text-muted">
+          <div className="card-gfx mt-4 p-4 text-xs leading-relaxed text-muted">
             Siparişiniz satıcı onayına gider. Satıcıyla uygulama içinden mesajlaşarak
             teslimat detayını netleştirin; oyun içi teslimde ekran görüntüsü alın.
           </div>
@@ -152,9 +160,9 @@ export default async function ListingPage({ params }: { params: { id: string } }
 
 function Info({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-edge bg-panel p-4">
-      <div className="text-xs text-muted">{label}</div>
-      <div className="mt-1 font-mono font-bold">{value}</div>
+    <div className="card-gfx p-4">
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">{label}</div>
+      <div className="mt-1 font-mono font-bold tabular-nums">{value}</div>
     </div>
   );
 }

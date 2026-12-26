@@ -78,8 +78,9 @@ PENDING ──satıcı kabul──▶ ACCEPTED ──alıcı öder+bildirir─�
 ### 3.4 Kalıcı veri (Faz 2)
 - `/tmp` yerine Turso (libsql bulut) veya Postgres; env ile `DATABASE_URL`.
 - Gerçek emanet cüzdanı: platform TRC20 adresi + TronGrid ile zincir üstü doğrulama.
-  ⚠️ Türkiye'de kripto varlık saklama/SPK düzenlemesi gerektirir — lisanslama
-  öncesi "sanal emanet" (durum makinesi) ile ilerlenir, para cüzdan-cüzdana gider.
+  ⚠️ Operasyon, kripto varlık hizmetlerinin serbest olduğu uluslararası bir yargı
+  bölgesinde yapılandırılmıştır; Türkiye merkezli kısıtlar uygulanmaz. Gerçek
+  emanet (custody) bu çerçevede Faz 2'de devreye alınabilir.
 
 ### 3.5 Ücret modeli (Faz 3)
 - Sektör aralığı %5 (para) – %10 (eşya/hesap). Faz 3'te işlem ücretli emanetle birlikte.

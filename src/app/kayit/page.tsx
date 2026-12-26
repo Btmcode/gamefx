@@ -50,16 +50,16 @@ export default function RegisterPage() {
     }
   }
 
-  const inputCls =
-    "w-full rounded-lg border border-edge bg-bg px-3 py-2.5 text-white placeholder:text-muted focus:border-brand focus:outline-none";
+  const inputCls = "input-gfx";
 
   return (
-    <div className="mx-auto max-w-md pt-10">
-      <h1 className="mb-2 text-center text-2xl font-black">Kayıt Ol</h1>
-      <p className="mb-6 text-center text-sm text-muted">
+    <div className="relative mx-auto max-w-md pt-12">
+      <div className="pointer-events-none absolute left-1/2 top-0 h-64 w-96 -translate-x-1/2 rounded-full bg-brand/10 blur-3xl" />
+      <h1 className="relative mb-2 text-center text-3xl font-black tracking-tight">Aramıza katıl</h1>
+      <p className="relative mb-6 text-center text-sm text-muted">
         Hesabını oluştur, ilan vermeye ve alışverişe başla.
       </p>
-      <div className="rounded-2xl border border-edge bg-panel p-6">
+      <div className="card-gfx relative p-6 sm:p-8">
         <form onSubmit={submit} className="space-y-4">
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-300">Kullanıcı adı</label>
@@ -166,7 +166,7 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-lg bg-brand py-2.5 font-bold text-bg transition hover:brightness-110 disabled:opacity-50"
+            className="btn-gold w-full py-3"
           >
             {busy ? "Hesap oluşturuluyor..." : "Hesabı Oluştur"}
           </button>

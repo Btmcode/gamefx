@@ -37,8 +37,7 @@ function LoginForm() {
     }
   }
 
-  const inputCls =
-    "w-full rounded-lg border border-edge bg-bg px-3 py-2.5 text-white placeholder:text-muted focus:border-brand focus:outline-none";
+  const inputCls = "input-gfx";
 
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -70,7 +69,7 @@ function LoginForm() {
       <button
         type="submit"
         disabled={busy}
-        className="w-full rounded-lg bg-brand py-2.5 font-bold text-bg transition hover:brightness-110 disabled:opacity-50"
+        className="btn-gold w-full py-3"
       >
         {busy ? "Giriş yapılıyor..." : "Giriş Yap"}
       </button>
@@ -80,7 +79,7 @@ function LoginForm() {
           Kayıt ol
         </Link>
       </p>
-      <div className="rounded-lg border border-edge bg-bg px-3 py-2 text-center text-xs text-muted">
+      <div className="rounded-xl border border-brand/25 bg-brand/5 px-3 py-2.5 text-center text-xs leading-relaxed text-muted">
         Demo hesaplar (şifre: <span className="font-mono text-slate-200">demo1234</span>)
         <br />
         Alıcı: <span className="font-mono text-slate-200">gamefx_demo@gamefx.io</span>
@@ -93,9 +92,11 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="mx-auto max-w-md pt-10">
-      <h1 className="mb-6 text-center text-2xl font-black">Giriş Yap</h1>
-      <div className="rounded-2xl border border-edge bg-panel p-6">
+    <div className="relative mx-auto max-w-md pt-12">
+      <div className="pointer-events-none absolute left-1/2 top-0 h-64 w-96 -translate-x-1/2 rounded-full bg-brand/10 blur-3xl" />
+      <h1 className="relative mb-2 text-center text-3xl font-black tracking-tight">Tekrar hoş geldin</h1>
+      <p className="relative mb-6 text-center text-sm text-muted">Hesabına giriş yap ve piyasaya dön.</p>
+      <div className="card-gfx relative p-6 sm:p-8">
         <Suspense fallback={<p className="text-center text-muted">Yükleniyor...</p>}>
           <LoginForm />
         </Suspense>

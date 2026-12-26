@@ -35,19 +35,21 @@ export default async function PazarPage({
     : games.flatMap((g) => g.servers);
 
   const inputCls =
-    "rounded-lg border border-edge bg-panel px-3 py-2 text-sm text-white placeholder:text-muted focus:border-brand focus:outline-none";
+    "rounded-xl border border-edge bg-bg px-3 py-2.5 text-sm text-white placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20";
 
   return (
     <div>
       <div className="mb-5">
-        <h1 className="text-2xl font-black">Pazar</h1>
-        <p className="text-sm text-muted">
-          {listings.length} aktif ilan · oyuncular arası item, GB ve KC ticareti
+        <p className="panel-title">Pazar Yeri</p>
+        <h1 className="mt-1.5 text-3xl font-black tracking-tight">Pazar</h1>
+        <p className="mt-1 text-sm text-muted">
+          <span className="font-semibold text-slate-200">{listings.length} aktif ilan</span> · oyuncular arası
+          item, GB, oyun parası ve hesaplar
         </p>
       </div>
 
-      <form method="get" action="/pazar" className="mb-6 flex flex-wrap items-end gap-2">
-        <input name="q" defaultValue={q} placeholder="Eşya veya ilan ara..." className={inputCls + " w-56"} />
+      <form method="get" action="/pazar" className="card-gfx mb-6 flex flex-wrap items-end gap-2 p-4">
+        <input name="q" defaultValue={q} placeholder="Eşya veya ilan ara..." className={inputCls + " min-w-[200px] flex-1"} />
         <select name="game" defaultValue={game} className={inputCls}>
           <option value="">Tüm Oyunlar</option>
           {games.map((g) => (
@@ -72,18 +74,18 @@ export default async function PazarPage({
           <option value="price-asc">Fiyat ↑</option>
           <option value="price-desc">Fiyat ↓</option>
         </select>
-        <button type="submit" className="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-bg hover:brightness-110">
+        <button type="submit" className="btn-gold">
           Filtrele
         </button>
         {(game || server || category || q) && (
-          <Link href="/pazar" className="rounded-lg border border-edge px-4 py-2 text-sm text-slate-300 hover:bg-panel">
+          <Link href="/pazar" className="btn-ghost">
             Temizle
           </Link>
         )}
       </form>
 
       {listings.length === 0 ? (
-        <div className="rounded-xl border border-edge bg-panel p-10 text-center text-muted">
+        <div className="card-gfx p-12 text-center text-muted">
           Kriterlere uygun ilan bulunamadı.{" "}
           <Link href="/ilan-ver" className="text-brand hover:underline">
             İlk ilanı sen ver →

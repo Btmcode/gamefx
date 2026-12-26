@@ -12,6 +12,8 @@
     "setup": "node scripts/seed.cjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource/jetbrains-mono": "^6.0.0",
     "@libsql/client": "^0.18.0",
     "bcryptjs": "^2.4.3",
     "next": "14.2.18",

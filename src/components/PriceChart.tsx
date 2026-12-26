@@ -167,8 +167,8 @@ function CandlesView({ candles }: { candles: Candle[] }) {
             strokeDasharray="3 3"
           />
         )}
-        <line x1={PAD_L} x2={W - PAD_R} y1={lastY} y2={lastY} stroke="#22d3a7" strokeWidth="1" strokeDasharray="4 3" opacity="0.85" />
-        <rect x={W - PAD_R + 2} y={lastY - 9} width={PAD_R - 6} height="18" rx="3" fill="#22d3a7" />
+        <line x1={PAD_L} x2={W - PAD_R} y1={lastY} y2={lastY} stroke="#E9B94B" strokeWidth="1" strokeDasharray="4 3" opacity="0.85" />
+        <rect x={W - PAD_R + 2} y={lastY - 9} width={PAD_R - 6} height="18" rx="3" fill="#E9B94B" />
         <text x={W - PAD_R + 6} y={lastY + 4} fontSize="11" fontWeight="700" fill="#0a0e17" fontFamily="monospace">
           {fmtNum(last.c, last.c >= 100 ? 0 : 2)}₺
         </text>
@@ -221,8 +221,8 @@ function LineView({ points }: { points: ChartPoint[] }) {
           </text>
         </g>
       ))}
-      <polyline points={line} fill="none" stroke="#22d3a7" strokeWidth="2" />
-      <circle cx={x(new Date(last.at).getTime())} cy={y(val(last))} r="3.5" fill="#22d3a7" />
+      <polyline points={line} fill="none" stroke="#E9B94B" strokeWidth="2" />
+      <circle cx={x(new Date(last.at).getTime())} cy={y(val(last))} r="3.5" fill="#E9B94B" />
       <text x={PAD_L} y={H - 4} fontSize="10" fill={AXIS}>
         {fmtDT(new Date(series[0].at).getTime(), mounted)} (fiyat geçmişi)
       </text>

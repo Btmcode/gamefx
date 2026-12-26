@@ -41,6 +41,9 @@ export default function Header({
             <Link href="/borsa" className={linkCls}>
               GB Borsası
             </Link>
+            <Link href="/borsa-terminali" className={linkCls}>
+              Borsa Terminali
+            </Link>
             <Link href="/canli-pazar" className={linkCls}>
               Canlı Pazar
             </Link>
@@ -101,6 +104,7 @@ export default function Header({
       <nav className="flex gap-1 overflow-x-auto border-t border-edge px-4 py-1.5 md:hidden">
         <Link href="/pazar" className={linkCls}>Pazar</Link>
         <Link href="/borsa" className={linkCls}>GB Borsası</Link>
+        <Link href="/borsa-terminali" className={linkCls}>Borsa Terminali</Link>
         <Link href="/canli-pazar" className={linkCls}>Canlı Pazar</Link>
         {user && (
           <>

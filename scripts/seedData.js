@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS listings (
 CREATE INDEX IF NOT EXISTS idx_listings_status_created ON listings(status, created_at DESC);
 CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY,
-  listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+  listing_id TEXT REFERENCES listings(id) ON DELETE CASCADE,
   buyer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   qty REAL NOT NULL,
@@ -74,6 +74,8 @@ CREATE TABLE IF NOT EXISTS orders (
   payment_reported_at TEXT,
   payment_confirmed INTEGER NOT NULL DEFAULT 0,
   payment_confirmed_at TEXT,
+  product_name TEXT,
+  game_slug TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -130,6 +132,49 @@ CREATE TABLE IF NOT EXISTS source_quotes (
   fetched_at TEXT NOT NULL,
   UNIQUE(source, game_slug, server_name)
 );
+/* Borsa terminali: bekleyen limit emirler (gerçek emir defteri) */
+CREATE TABLE IF NOT EXISTS trade_orders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_slug TEXT NOT NULL,
+  product_key TEXT NOT NULL,
+  product_name TEXT NOT NULL,
+  side TEXT NOT NULL,
+  price REAL NOT NULL,
+  qty REAL NOT NULL,
+  remaining REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_trade_orders_book ON trade_orders(product_key, side, price, created_at);
+/* Borsa terminali: gerçekleşen işlemler (mum grafikleri bunlardan üretilir) */
+CREATE TABLE IF NOT EXISTS trades (
+  id TEXT PRIMARY KEY,
+  game_slug TEXT NOT NULL,
+  product_key TEXT NOT NULL,
+  product_name TEXT NOT NULL,
+  price REAL NOT NULL,
+  qty REAL NOT NULL,
+  buy_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sell_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  buy_order_id TEXT,
+  sell_order_id TEXT,
+  settlement_order_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_trades_product_time ON trades(product_key, created_at DESC);
+/* Kaynak fiyat geçmişi (toplayıcı her çekimde yazar; grafik çizgisi için) */
+CREATE TABLE IF NOT EXISTS quote_history (
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  game_slug TEXT NOT NULL,
+  product_key TEXT NOT NULL,
+  buy_price REAL,
+  sell_price REAL,
+  captured_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_quote_history ON quote_history(product_key, captured_at DESC);
 `;
 
 /* bcrypt("demo1234") */
@@ -138,6 +183,10 @@ const DEMO_HASH = "$2a$10$ukbbYh4dupZTqXGnJJ9ODu6AnuGeUGcV82kkhBI0eYtUVwV7t1j3S"
 const GAMES = [
   { id: "game-ko", slug: "knight-online", name: "Knight Online", short: "KO", color: "#e63946" },
   { id: "game-ro", slug: "rise-online", name: "Rise Online", short: "RO", color: "#4895ef" },
+  { id: "game-cs2", slug: "cs2", name: "Counter-Strike 2", short: "CS2", color: "#f0a500" },
+  { id: "game-pubgm", slug: "pubg-mobile", name: "PUBG Mobile", short: "PUBGM", color: "#f2a900" },
+  { id: "game-lol", slug: "league-of-legends", name: "League of Legends", short: "LoL", color: "#0ac8b9" },
+  { id: "game-val", slug: "valorant", name: "Valorant", short: "VAL", color: "#ff4655" },
 ];
 
 const SERVERS = [
@@ -154,6 +203,11 @@ const SERVERS = [
   { id: "srv-gordon", name: "GORDON", gameId: "game-ro" },
   { id: "srv-ares", name: "ARES", gameId: "game-ro" },
   { id: "srv-zenon", name: "ZENON", gameId: "game-ro" },
+  /* Yeni oyunlarda sunucu yerine platform/bölge (schema gereği tek kayıt) */
+  { id: "srv-cs2-steam", name: "Steam", gameId: "game-cs2" },
+  { id: "srv-pubgm-mobil", name: "Mobil", gameId: "game-pubgm" },
+  { id: "srv-lol-tr", name: "TR", gameId: "game-lol" },
+  { id: "srv-val-eu", name: "EU", gameId: "game-val" },
 ];
 
 /* Satıcılar: enucuzgb'de fiyat veren kaynaklar (demo hesaplar) */
@@ -235,6 +289,23 @@ const LISTINGS = [
   ["user-sonteklif", "srv-atlas", "KC", "Knight Cash 100 KC — ATLAS", "Knight Cash (100 KC)", "kc", 65, 40, "100 KC paketi"],
   ["user-bynogame", "srv-oracle", "KC", "Knight Cash 500 KC — ORACLE", "Knight Cash (500 KC)", "kc", 315, 12, "500 KC paketi"],
   ["user-klasgame", "srv-luna", "KC", "Knight Cash 100 KC — LUNA", "Knight Cash (100 KC)", "kc", 63, 25, "100 KC paketi"],
+  // CS2 eşyaları (borsa terminali ürünleri)
+  ["user-deeptrader", "srv-cs2-steam", "ITEM", "AK-47 | Redline (Field-Tested)", "AK-47 | Redline (Field-Tested)", "item", 4500, 3, "adet"],
+  ["user-deeptrader", "srv-cs2-steam", "ITEM", "AWP | Asiimov (Field-Tested)", "AWP | Asiimov (Field-Tested)", "item", 9500, 2, "adet"],
+  ["user-sonteklif", "srv-cs2-steam", "ITEM", "Karambit | Doppler (Factory New)", "Karambit | Doppler (Factory New)", "sword", 85000, 1, "adet"],
+  ["user-deeptrader", "srv-cs2-steam", "ITEM", "M4A1-S | Hyper Beast (Minimal Wear)", "M4A1-S | Hyper Beast (Minimal Wear)", "item", 6200, 2, "adet"],
+  ["user-sonteklif", "srv-cs2-steam", "ITEM", "Sport Gloves | Vice (Minimal Wear)", "Sport Gloves | Vice (Minimal Wear)", "item", 210000, 1, "adet"],
+  // PUBG Mobile UC (oyun parası)
+  ["user-sonteklif", "srv-pubgm-mobil", "CURRENCY", "PUBG Mobile UC 60", "UC 60", "kc", 34, 200, "60 UC"],
+  ["user-sonteklif", "srv-pubgm-mobil", "CURRENCY", "PUBG Mobile UC 325", "UC 325", "kc", 175, 150, "325 UC"],
+  ["user-klasgame", "srv-pubgm-mobil", "CURRENCY", "PUBG Mobile UC 660", "UC 660", "kc", 345, 120, "660 UC"],
+  // League of Legends (RP + karakter/hesap)
+  ["user-klasgame", "srv-lol-tr", "CURRENCY", "LoL RP 1380", "RP 1380", "kc", 450, 80, "1380 RP"],
+  ["user-klasgame", "srv-lol-tr", "CURRENCY", "LoL RP 2800", "RP 2800", "kc", 890, 60, "2800 RP"],
+  ["user-lyna", "srv-lol-tr", "ACCOUNT", "LoL Hesap — Challenger TR (Tüm Şampiyonlar)", "Challenger Hesap (TR)", "item", 18500, 1, "hesap"],
+  // Valorant VP
+  ["user-bynogame", "srv-val-eu", "CURRENCY", "Valorant VP 475", "VP 475", "kc", 165, 200, "475 VP"],
+  ["user-bynogame", "srv-val-eu", "CURRENCY", "Valorant VP 1000", "VP 1000", "kc", 330, 150, "1000 VP"],
 ];
 
 const serverGame = Object.fromEntries(SERVERS.map((s) => [s.id, s.gameId]));
@@ -255,6 +326,9 @@ function iso(daysAgo, hoursAgo = 0) {
 async function runSeed(client) {
   await client.executeMultiple(`
     DROP TABLE IF EXISTS reviews;
+    DROP TABLE IF EXISTS trades;
+    DROP TABLE IF EXISTS trade_orders;
+    DROP TABLE IF EXISTS quote_history;
     DROP TABLE IF EXISTS source_quotes;
     DROP TABLE IF EXISTS messages;
     DROP TABLE IF EXISTS orders;
@@ -403,6 +477,77 @@ async function runSeed(client) {
   }
   await exec("INSERT INTO favorites (id, user_id, listing_id, created_at) VALUES (?, ?, ?, ?)", ["fav-1", "user-demo", "lst-14", iso(1, 4)]);
   await exec("INSERT INTO favorites (id, user_id, listing_id, created_at) VALUES (?, ?, ?, ?)", ["fav-2", "user-demo", "lst-1", iso(1, 3)]);
+
+  /* Borsa terminali demo geçmişi: son 14 güne yayılmış işlemler (demo hesaplar arası)
+     + defterde bekleyen açık emirler. Bunlar demo ortam kayıtlarıdır; canlı emirler
+     gerçek kullanıcılar arasında oluşur ve mumlar onlardan da beslenir. */
+  const tradeRng = lcg(42424242);
+  const userPool = [...SELLERS, ...PLAYERS].map((u) => u.id);
+  const pickUser = (exclude) => {
+    let u = userPool[Math.floor(tradeRng() * userPool.length)];
+    while (u === exclude) u = userPool[Math.floor(tradeRng() * userPool.length)];
+    return u;
+  };
+  const INSTRUMENTS_SEED = [
+    // GB çiftleri: [gameSlug, productKey, productName, basePrice, qtyMax]
+    ...SERVERS.filter((s) => s.gameId === "game-ko" || s.gameId === "game-ro").map((s) => [
+      s.gameId === "game-ko" ? "knight-online" : "rise-online",
+      `GB:${s.name}`,
+      `Gold Bar (GB) — ${s.name}`,
+      BASE_BY_SERVER[s.id] ?? 300,
+      400,
+    ]),
+    ["cs2", "AK-47 | REDLINE", "AK-47 | Redline (Field-Tested)", 4500, 1],
+    ["cs2", "AWP | ASIIMOV", "AWP | Asiimov (Field-Tested)", 9500, 1],
+    ["cs2", "KARAMBIT | DOPPLER", "Karambit | Doppler (Factory New)", 85000, 1],
+    ["cs2", "M4A1-S | HYPER BEAST", "M4A1-S | Hyper Beast (Minimal Wear)", 6200, 1],
+    ["cs2", "SPORT GLOVES | VICE", "Sport Gloves | Vice (Minimal Wear)", 210000, 1],
+    ["pubg-mobile", "UC 60", "PUBG Mobile UC 60", 34, 20],
+    ["pubg-mobile", "UC 325", "PUBG Mobile UC 325", 175, 12],
+    ["pubg-mobile", "UC 660", "PUBG Mobile UC 660", 345, 8],
+    ["league-of-legends", "RP 1380", "LoL RP 1380", 450, 10],
+    ["league-of-legends", "RP 2800", "LoL RP 2800", 890, 6],
+    ["league-of-legends", "LOL HESAP CHALLENGER", "LoL Hesap — Challenger TR", 18500, 1],
+    ["valorant", "VP 475", "Valorant VP 475", 165, 20],
+    ["valorant", "VP 1000", "Valorant VP 1000", 330, 12],
+  ];
+  let ti = 0;
+  for (const [gameSlug, productKey, productName, base, qtyMax] of INSTRUMENTS_SEED) {
+    let drift = 0;
+    const days = productKey.startsWith("GB:") ? 14 : 10;
+    for (let d = days - 1; d >= 0; d--) {
+      const n = productKey.startsWith("GB:") ? 1 + Math.floor(tradeRng() * 3) : 1 + Math.floor(tradeRng() * 2);
+      for (let k = 0; k < n; k++) {
+        drift = Math.max(-0.07, Math.min(0.07, drift + (tradeRng() - 0.5) * 0.03));
+        const price = Math.round(base * (1 + drift) * 100) / 100;
+        const qty = qtyMax <= 1 ? 1 : 1 + Math.floor(tradeRng() * qtyMax);
+        const sellerId = pickUser(null);
+        const buyerId = pickUser(sellerId);
+        ti++;
+        await exec(
+          "INSERT INTO trades (id, game_slug, product_key, product_name, price, qty, buy_user_id, sell_user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          ["trd-" + ti, gameSlug, productKey, productName, price, qty, buyerId, sellerId, iso(d, Math.floor(tradeRng() * 20))]
+        );
+      }
+    }
+    /* Açık emirler: GB çiftlerinde alış+satış likiditesi, diğer ürünlerde satış emri */
+    const isGb = productKey.startsWith("GB:");
+    const openOrders = isGb
+      ? [
+          ["SELL", Math.round(base * 1.006 * 100) / 100, 100 + Math.floor(tradeRng() * 400)],
+          ["SELL", Math.round(base * 1.014 * 100) / 100, 100 + Math.floor(tradeRng() * 400)],
+          ["BUY", Math.round(base * 0.994 * 100) / 100, 100 + Math.floor(tradeRng() * 300)],
+          ["BUY", Math.round(base * 0.986 * 100) / 100, 100 + Math.floor(tradeRng() * 300)],
+        ]
+      : [["SELL", base, 1 + Math.floor(tradeRng() * 3)]];
+    for (const [side, price, qty] of openOrders) {
+      ti++;
+      await exec(
+        "INSERT INTO trade_orders (id, user_id, game_slug, product_key, product_name, side, price, qty, remaining, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)",
+        ["to-" + ti, pickUser(null), gameSlug, productKey, productName, side, price, qty, qty, iso(0, Math.floor(tradeRng() * 10)), iso(0, 1)]
+      );
+    }
+  }
   void userById;
 }
 

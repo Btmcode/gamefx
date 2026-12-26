@@ -80,6 +80,46 @@ export async function ensureDb(): Promise<Client> {
           fetched_at TEXT NOT NULL,
           UNIQUE(source, game_slug, server_name)
         )`,
+        `CREATE TABLE IF NOT EXISTS trade_orders (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          game_slug TEXT NOT NULL,
+          product_key TEXT NOT NULL,
+          product_name TEXT NOT NULL,
+          side TEXT NOT NULL,
+          price REAL NOT NULL,
+          qty REAL NOT NULL,
+          remaining REAL NOT NULL,
+          status TEXT NOT NULL DEFAULT 'OPEN',
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`,
+        "CREATE INDEX IF NOT EXISTS idx_trade_orders_book ON trade_orders(product_key, side, price, created_at)",
+        `CREATE TABLE IF NOT EXISTS trades (
+          id TEXT PRIMARY KEY,
+          game_slug TEXT NOT NULL,
+          product_key TEXT NOT NULL,
+          product_name TEXT NOT NULL,
+          price REAL NOT NULL,
+          qty REAL NOT NULL,
+          buy_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          sell_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          buy_order_id TEXT,
+          sell_order_id TEXT,
+          settlement_order_id TEXT,
+          created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`,
+        "CREATE INDEX IF NOT EXISTS idx_trades_product_time ON trades(product_key, created_at DESC)",
+        `CREATE TABLE IF NOT EXISTS quote_history (
+          id TEXT PRIMARY KEY,
+          source TEXT NOT NULL,
+          game_slug TEXT NOT NULL,
+          product_key TEXT NOT NULL,
+          buy_price REAL,
+          sell_price REAL,
+          captured_at TEXT NOT NULL
+        )`,
+        "CREATE INDEX IF NOT EXISTS idx_quote_history ON quote_history(product_key, captured_at DESC)",
       ];
       for (const sql of migrations) {
         try {
@@ -87,6 +127,51 @@ export async function ensureDb(): Promise<Client> {
         } catch {
           /* sütun zaten var */
         }
+      }
+      /* orders tablosu rebuild'i: listing_id nullable + product_name/game_slug.
+         Eski DB'lerde product_name eksikse tabloyu güvenli şekilde yeniden kurar. */
+      try {
+        const cols = await client.execute("PRAGMA table_info(orders)");
+        const hasProduct = cols.rows.some((row) => str((row as Record<string, unknown>).name) === "product_name");
+        if (!hasProduct) {
+          await client.execute("PRAGMA foreign_keys = OFF");
+          await client.executeMultiple(`
+            CREATE TABLE orders_new (
+              id TEXT PRIMARY KEY,
+              listing_id TEXT REFERENCES listings(id) ON DELETE CASCADE,
+              buyer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              qty REAL NOT NULL,
+              unit_price REAL NOT NULL,
+              total REAL NOT NULL,
+              status TEXT NOT NULL DEFAULT 'PENDING',
+              buyer_note TEXT,
+              pay_method TEXT NOT NULL DEFAULT 'USDT',
+              usdt_amount REAL,
+              usdt_rate REAL,
+              pay_address TEXT,
+              pay_network TEXT,
+              tx_hash TEXT,
+              payment_reported_at TEXT,
+              payment_confirmed INTEGER NOT NULL DEFAULT 0,
+              payment_confirmed_at TEXT,
+              product_name TEXT,
+              game_slug TEXT,
+              created_at TEXT NOT NULL DEFAULT (datetime('now')),
+              updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            INSERT INTO orders_new (id, listing_id, buyer_id, seller_id, qty, unit_price, total, status, buyer_note, pay_method, usdt_amount, usdt_rate, pay_address, pay_network, tx_hash, payment_reported_at, payment_confirmed, payment_confirmed_at, created_at, updated_at)
+            SELECT id, listing_id, buyer_id, seller_id, qty, unit_price, total, status, buyer_note, pay_method, usdt_amount, usdt_rate, pay_address, pay_network, tx_hash, payment_reported_at, payment_confirmed, payment_confirmed_at, created_at, updated_at FROM orders;
+            DROP TABLE orders;
+            ALTER TABLE orders_new RENAME TO orders;
+            CREATE INDEX IF NOT EXISTS idx_orders_buyer ON orders(buyer_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_orders_seller ON orders(seller_id, created_at DESC);
+          `);
+          await client.execute("PRAGMA foreign_keys = ON");
+        }
+      } catch {
+        /* rebuild başarısızsa eski şema ile devam (listing'li siparişler çalışır) */
+        try { await client.execute("PRAGMA foreign_keys = ON"); } catch { /* ignore */ }
       }
       const r = await client.execute("SELECT COUNT(*) AS c FROM games");
       if (Number(r.rows[0].c) === 0) {
@@ -167,9 +252,11 @@ export interface ListingRow {
 
 export interface OrderRow {
   id: string;
-  listingId: string;
+  listingId: string | null;
   listingTitle: string;
   listingIcon: string;
+  productName: string | null;
+  gameSlug: string | null;
   buyerId: string;
   buyerName: string;
   sellerId: string;
@@ -448,7 +535,8 @@ export async function listListings(filters: ListingFilters = {}): Promise<Listin
   return r.rows.map((row) => mapListing(row as Record<string, unknown>));
 }
 
-export async function getListingById(id: string, incrementViews = false): Promise<ListingRow | null> {
+export async function getListingById(id: string | null, incrementViews = false): Promise<ListingRow | null> {
+  if (!id) return null;
   const db = await ensureDb();
   if (incrementViews) {
     await db.execute({ sql: "UPDATE listings SET views = views + 1 WHERE id = ?", args: [id] });
@@ -642,7 +730,7 @@ const ORDER_SELECT = `
   SELECT o.*, l.title AS listing_title, l.icon AS listing_icon,
          b.name AS buyer_name, s.name AS seller_name
   FROM orders o
-  JOIN listings l ON l.id = o.listing_id
+  LEFT JOIN listings l ON l.id = o.listing_id
   JOIN users b ON b.id = o.buyer_id
   JOIN users s ON s.id = o.seller_id
 `;
@@ -650,9 +738,11 @@ const ORDER_SELECT = `
 function mapOrder(r: Record<string, unknown>): OrderRow {
   return {
     id: str(r.id),
-    listingId: str(r.listing_id),
-    listingTitle: str(r.listing_title),
-    listingIcon: str(r.listing_icon),
+    listingId: r.listing_id ? str(r.listing_id) : null,
+    listingTitle: r.listing_title ? str(r.listing_title) : r.product_name ? str(r.product_name) : "Borsa işlemi",
+    listingIcon: r.listing_icon ? str(r.listing_icon) : "item",
+    productName: r.product_name ? str(r.product_name) : null,
+    gameSlug: r.game_slug ? str(r.game_slug) : null,
     buyerId: str(r.buyer_id),
     buyerName: str(r.buyer_name),
     sellerId: str(r.seller_id),
@@ -1049,4 +1139,372 @@ export async function getSourceLastFetch(source: string): Promise<string | null>
   });
   const v = (r.rows[0] as Record<string, unknown> | undefined)?.m;
   return v ? str(v) : null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Borsa terminali: emir defteri + eşleşme motoru                      */
+/* Gerçek kullanıcı emirleri eşleşir; her gerçekleşen işlem bir takas  */
+/* siparişi (orders) üretir ve USDT akışı sipariş sayfasından sürer.  */
+/* Fiyatlar simüle edilmez — yalnızca gerçekleşen işlemlerden türetilir. */
+/* ------------------------------------------------------------------ */
+
+export interface TradeOrderRow {
+  id: string;
+  userId: string;
+  gameSlug: string;
+  productKey: string;
+  productName: string;
+  side: string;
+  price: number;
+  qty: number;
+  remaining: number;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TradeRow {
+  id: string;
+  gameSlug: string;
+  productKey: string;
+  productName: string;
+  price: number;
+  qty: number;
+  buyUserId: string;
+  sellUserId: string;
+  settlementOrderId: string | null;
+  createdAt: string;
+}
+
+function mapTradeOrder(r: Record<string, unknown>): TradeOrderRow {
+  return {
+    id: str(r.id),
+    userId: str(r.user_id),
+    gameSlug: str(r.game_slug),
+    productKey: str(r.product_key),
+    productName: str(r.product_name),
+    side: str(r.side),
+    price: num(r.price),
+    qty: num(r.qty),
+    remaining: num(r.remaining),
+    status: str(r.status),
+    createdAt: str(r.created_at),
+    updatedAt: str(r.updated_at),
+  };
+}
+
+function mapTrade(r: Record<string, unknown>): TradeRow {
+  return {
+    id: str(r.id),
+    gameSlug: str(r.game_slug),
+    productKey: str(r.product_key),
+    productName: str(r.product_name),
+    price: num(r.price),
+    qty: num(r.qty),
+    buyUserId: str(r.buy_user_id),
+    sellUserId: str(r.sell_user_id),
+    settlementOrderId: r.settlement_order_id ? str(r.settlement_order_id) : null,
+    createdAt: str(r.created_at),
+  };
+}
+
+export interface TradeFill {
+  tradeId: string;
+  settlementOrderId: string;
+  price: number;
+  qty: number;
+  counterOrderId: string;
+  counterUserId: string;
+}
+
+/**
+ * Limit emir yerleştirir ve defterle eşleştirir (fiyat-zaman önceliği,
+ * gerçekleşme fiyatı yapıcının (maker) fiyatıdır). Her dolum için bir
+ * işlem kaydı + USDT takas siparişi oluşur. Kendi emriyle eşleşme yok.
+ */
+export async function placeTradeOrder(
+  input: {
+    userId: string;
+    gameSlug: string;
+    productKey: string;
+    productName: string;
+    side: "BUY" | "SELL";
+    price: number;
+    qty: number;
+  },
+  usdtRate: number | null
+): Promise<{ order: TradeOrderRow; fills: TradeFill[] }> {
+  const db = await ensureDb();
+  const tx = await db.transaction("write");
+  const fills: TradeFill[] = [];
+  const myId = uid();
+  const t = nowIso();
+  const round8 = (n: number) => Math.round(n * 1e8) / 1e8;
+  let myRemaining = round8(input.qty);
+  try {
+    await tx.execute({
+      sql: "INSERT INTO trade_orders (id, user_id, game_slug, product_key, product_name, side, price, qty, remaining, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)",
+      args: [myId, input.userId, input.gameSlug, input.productKey, input.productName, input.side, input.price, input.qty, input.qty, t, t],
+    });
+
+    const isBuy = input.side === "BUY";
+    for (;;) {
+      if (myRemaining <= 0) break;
+      const makerSide = isBuy ? "SELL" : "BUY";
+      const priceCond = isBuy ? "price <= ?" : "price >= ?";
+      const orderBy = isBuy ? "price ASC, created_at ASC" : "price DESC, created_at ASC";
+      const res = await tx.execute({
+        sql: `SELECT * FROM trade_orders WHERE game_slug = ? AND product_key = ? AND side = ? AND status IN ('OPEN', 'PARTIAL') AND user_id != ? AND remaining > 0 AND ${priceCond} ORDER BY ${orderBy} LIMIT 1`,
+        args: [input.gameSlug, input.productKey, makerSide, input.userId, input.price],
+      });
+      const maker = res.rows[0] as Record<string, unknown> | undefined;
+      if (!maker) break;
+
+      const makerRemaining = num(maker.remaining);
+      const fillQty = round8(Math.min(myRemaining, makerRemaining));
+      const execPrice = num(maker.price);
+      const total = Math.round(execPrice * fillQty * 100) / 100;
+      const buyerId = isBuy ? input.userId : str(maker.user_id);
+      const sellerId = isBuy ? str(maker.user_id) : input.userId;
+      const buyerOrderId = isBuy ? myId : str(maker.id);
+      const sellOrderId = isBuy ? str(maker.id) : myId;
+
+      const sw = await tx.execute({
+        sql: "SELECT usdt_address, usdt_network FROM users WHERE id = ?",
+        args: [sellerId],
+      });
+      const swRow = sw.rows[0] as Record<string, unknown> | undefined;
+      const payAddress = swRow?.usdt_address ? str(swRow.usdt_address) : null;
+      const payNetwork = payAddress ? (swRow?.usdt_network ? str(swRow.usdt_network) : "TRC20") : null;
+      const usdtAmount =
+        usdtRate && usdtRate > 0 ? Math.round((total / usdtRate) * 1e6) / 1e6 : null;
+
+      const settlementId = uid();
+      await tx.execute({
+        sql: `INSERT INTO orders (id, listing_id, buyer_id, seller_id, qty, unit_price, total, status, buyer_note, pay_method, usdt_amount, usdt_rate, pay_address, pay_network, product_name, game_slug, created_at, updated_at)
+              VALUES (?, NULL, ?, ?, ?, ?, ?, 'PENDING', NULL, 'USDT', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [settlementId, buyerId, sellerId, fillQty, execPrice, total, usdtAmount, usdtRate, payAddress, payNetwork, input.productName, input.gameSlug, t, t],
+      });
+
+      const tradeId = uid();
+      await tx.execute({
+        sql: "INSERT INTO trades (id, game_slug, product_key, product_name, price, qty, buy_user_id, sell_user_id, buy_order_id, sell_order_id, settlement_order_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        args: [tradeId, input.gameSlug, input.productKey, input.productName, execPrice, fillQty, buyerId, sellerId, buyerOrderId, sellOrderId, settlementId, t],
+      });
+
+      const newMakerRemaining = round8(makerRemaining - fillQty);
+      await tx.execute({
+        sql: "UPDATE trade_orders SET remaining = ?, status = ?, updated_at = ? WHERE id = ?",
+        args: [newMakerRemaining, newMakerRemaining <= 0 ? "FILLED" : "PARTIAL", t, str(maker.id)],
+      });
+
+      myRemaining = round8(myRemaining - fillQty);
+      fills.push({
+        tradeId,
+        settlementOrderId: settlementId,
+        price: execPrice,
+        qty: fillQty,
+        counterOrderId: str(maker.id),
+        counterUserId: str(maker.user_id),
+      });
+    }
+
+    const myStatus = myRemaining <= 0 ? "FILLED" : fills.length ? "PARTIAL" : "OPEN";
+    await tx.execute({
+      sql: "UPDATE trade_orders SET remaining = ?, status = ?, updated_at = ? WHERE id = ?",
+      args: [myRemaining, myStatus, t, myId],
+    });
+    await tx.commit();
+  } catch (e) {
+    try { await tx.rollback(); } catch { /* ignore */ }
+    throw e;
+  }
+  const order = await getTradeOrderById(myId);
+  return { order: order!, fills };
+}
+
+export async function getTradeOrderById(id: string): Promise<TradeOrderRow | null> {
+  const db = await ensureDb();
+  const r = await db.execute({ sql: "SELECT * FROM trade_orders WHERE id = ?", args: [id] });
+  return r.rows[0] ? mapTradeOrder(r.rows[0] as Record<string, unknown>) : null;
+}
+
+export async function listMyTradeOrders(userId: string): Promise<TradeOrderRow[]> {
+  const db = await ensureDb();
+  const r = await db.execute({
+    sql: "SELECT * FROM trade_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 60",
+    args: [userId],
+  });
+  return r.rows.map((row) => mapTradeOrder(row as Record<string, unknown>));
+}
+
+export async function cancelTradeOrder(id: string, userId: string): Promise<TradeOrderRow | null> {
+  const db = await ensureDb();
+  await db.execute({
+    sql: "UPDATE trade_orders SET status = 'CANCELLED', updated_at = ? WHERE id = ? AND user_id = ? AND status IN ('OPEN', 'PARTIAL')",
+    args: [nowIso(), id, userId],
+  });
+  return getTradeOrderById(id);
+}
+
+export interface BookLevel {
+  price: number;
+  qty: number;
+  count: number;
+}
+
+export async function getOrderBook(
+  gameSlug: string,
+  productKey: string
+): Promise<{ bids: BookLevel[]; asks: BookLevel[] }> {
+  const db = await ensureDb();
+  const q = async (side: string, dir: string): Promise<BookLevel[]> => {
+    const r = await db.execute({
+      sql: `SELECT price, SUM(remaining) AS qty, COUNT(*) AS cnt FROM trade_orders
+            WHERE game_slug = ? AND product_key = ? AND side = ? AND status IN ('OPEN', 'PARTIAL') AND remaining > 0
+            GROUP BY price ORDER BY price ${dir} LIMIT 25`,
+      args: [gameSlug, productKey, side],
+    });
+    return r.rows.map((row) => {
+      const x = row as Record<string, unknown>;
+      return { price: num(x.price), qty: num(x.qty), count: num(x.cnt) };
+    });
+  };
+  const [bids, asks] = await Promise.all([q("BUY", "DESC"), q("SELL", "ASC")]);
+  return { bids, asks };
+}
+
+export async function listRecentTrades(
+  gameSlug: string,
+  productKey: string,
+  limit = 40
+): Promise<TradeRow[]> {
+  const db = await ensureDb();
+  const r = await db.execute({
+    sql: "SELECT * FROM trades WHERE game_slug = ? AND product_key = ? ORDER BY created_at DESC LIMIT ?",
+    args: [gameSlug, productKey, limit],
+  });
+  return r.rows.map((row) => mapTrade(row as Record<string, unknown>));
+}
+
+/** Grafik için kronolojik işlem serisi (en eski → en yeni). */
+export async function getTradesForChart(
+  gameSlug: string,
+  productKey: string,
+  limit = 1000
+): Promise<TradeRow[]> {
+  const db = await ensureDb();
+  const r = await db.execute({
+    sql: "SELECT * FROM trades WHERE game_slug = ? AND product_key = ? ORDER BY created_at DESC LIMIT ?",
+    args: [gameSlug, productKey, limit],
+  });
+  return r.rows.map((row) => mapTrade(row as Record<string, unknown>)).reverse();
+}
+
+export interface InstrumentStats {
+  lastPrice: number | null;
+  lastAt: string | null;
+  change24hPct: number | null;
+  trades24h: number;
+  bestBid: number | null;
+  bestAsk: number | null;
+}
+
+export async function getInstrumentStats(
+  gameSlug: string,
+  productKey: string
+): Promise<InstrumentStats> {
+  const db = await ensureDb();
+  const cutoff = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const last = await db.execute({
+    sql: "SELECT price, created_at FROM trades WHERE game_slug = ? AND product_key = ? ORDER BY created_at DESC LIMIT 1",
+    args: [gameSlug, productKey],
+  });
+  const ref = await db.execute({
+    sql: "SELECT price FROM trades WHERE game_slug = ? AND product_key = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 1",
+    args: [gameSlug, productKey, cutoff],
+  });
+  const cnt = await db.execute({
+    sql: "SELECT COUNT(*) AS c FROM trades WHERE game_slug = ? AND product_key = ? AND created_at > ?",
+    args: [gameSlug, productKey, cutoff],
+  });
+  const bid = await db.execute({
+    sql: "SELECT MAX(price) AS p FROM trade_orders WHERE game_slug = ? AND product_key = ? AND side = 'BUY' AND status IN ('OPEN', 'PARTIAL') AND remaining > 0",
+    args: [gameSlug, productKey],
+  });
+  const ask = await db.execute({
+    sql: "SELECT MIN(price) AS p FROM trade_orders WHERE game_slug = ? AND product_key = ? AND side = 'SELL' AND status IN ('OPEN', 'PARTIAL') AND remaining > 0",
+    args: [gameSlug, productKey],
+  });
+  const lastRow = last.rows[0] as Record<string, unknown> | undefined;
+  const refRow = ref.rows[0] as Record<string, unknown> | undefined;
+  const lastPrice = lastRow ? num(lastRow.price) : null;
+  const refPrice = refRow ? num(refRow.price) : null;
+  const bidP = (bid.rows[0] as Record<string, unknown> | undefined)?.p;
+  const askP = (ask.rows[0] as Record<string, unknown> | undefined)?.p;
+  return {
+    lastPrice,
+    lastAt: lastRow ? str(lastRow.created_at) : null,
+    change24hPct:
+      lastPrice != null && refPrice != null && refPrice > 0
+        ? Math.round(((lastPrice - refPrice) / refPrice) * 10000) / 100
+        : null,
+    trades24h: num((cnt.rows[0] as Record<string, unknown> | undefined)?.c),
+    bestBid: bidP == null ? null : num(bidP),
+    bestAsk: askP == null ? null : num(askP),
+  };
+}
+
+/* ---------------- Kaynak fiyat geçmişi ---------------- */
+
+export interface QuoteHistoryRow {
+  source: string;
+  gameSlug: string;
+  productKey: string;
+  buyPrice: number | null;
+  sellPrice: number | null;
+  at: string;
+}
+
+export async function recordQuoteHistory(rows: QuoteHistoryRow[]): Promise<void> {
+  if (!rows.length) return;
+  const db = await ensureDb();
+  const tx = await db.transaction("write");
+  try {
+    for (const r of rows) {
+      await tx.execute({
+        sql: "INSERT INTO quote_history (id, source, game_slug, product_key, buy_price, sell_price, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        args: [uid(), r.source, r.gameSlug, r.productKey, r.buyPrice, r.sellPrice, r.at],
+      });
+    }
+    await tx.commit();
+  } catch (e) {
+    try { await tx.rollback(); } catch { /* ignore */ }
+    throw e;
+  }
+}
+
+export async function listQuoteHistory(
+  gameSlug: string,
+  productKey: string,
+  limit = 600
+): Promise<QuoteHistoryRow[]> {
+  const db = await ensureDb();
+  const r = await db.execute({
+    sql: "SELECT source, game_slug, product_key, buy_price, sell_price, captured_at FROM quote_history WHERE game_slug = ? AND product_key = ? ORDER BY captured_at DESC LIMIT ?",
+    args: [gameSlug, productKey, limit],
+  });
+  return r.rows
+    .map((row) => {
+      const x = row as Record<string, unknown>;
+      return {
+        source: str(x.source),
+        gameSlug: str(x.game_slug),
+        productKey: str(x.product_key),
+        buyPrice: x.buy_price == null ? null : num(x.buy_price),
+        sellPrice: x.sell_price == null ? null : num(x.sell_price),
+        at: str(x.captured_at),
+      };
+    })
+    .reverse();
 }

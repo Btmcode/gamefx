@@ -163,3 +163,16 @@ Bu proje bir pazar yeri uygulamasıdır. Oyun adları ve markalar ilgili sahiple
 mülküdür; enucuzgb.com'a ait hiçbir görsel/logo/metnin kopyası projede bulunmaz.
 Alışverişler kullanıcılar arasında gerçekleşir; güvenliği sağlamak için teslimat
 öncesi teyit ve ekran görüntüsü önerilir.
+
+## Borsa Terminali (`/borsa-terminali`)
+
+TradingView tarzı çok oyunlu borsa ekranı: **GB çiftleri** (KO/Rise sunucuları),
+**CS2 skinleri**, **PUBG Mobile UC**, **LoL RP/hesapları** ve **Valorant VP**.
+- Mum grafikleri ve hacim, gerçekleşen işlemlerden (`trades`) üretilir; GB çiftlerinde
+  kaynak satıcı fiyat geçmişi (`quote_history`) çizgi yedeği olarak gösterilir.
+- Emir defteri gerçek limit emirlerden (`trade_orders`) oluşur; fiyat-zaman önceliğiyle
+  eşleşme `placeTradeOrder` ile yapılır. Her dolum bir USDT takas siparişi üretir.
+- Satıcı cüzdanı yoksa takas siparişi yine oluşur; USDT tutarı canlı kur gelince hesaplanır.
+
+API: `/api/trade/instruments`, `/book`, `/trades`, `/chart`, `/orders` (GET/POST),
+`/orders/[id]` (PATCH iptal).

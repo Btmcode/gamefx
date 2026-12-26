@@ -27,6 +27,7 @@
 import {
   upsertSourceQuotes,
   getSourceLastFetch,
+  recordQuoteHistory,
   type SourceQuoteRow,
 } from "@/lib/db";
 
@@ -333,7 +334,20 @@ export async function refreshExternalQuotesIfStale(): Promise<void> {
       const rows: SourceQuoteRow[] = results.flatMap((r) =>
         r.status === "fulfilled" ? r.value : []
       );
-      if (rows.length) await upsertSourceQuotes(rows);
+      if (rows.length) {
+        await upsertSourceQuotes(rows);
+        /* Grafik çizgisi için geçmişe işle (best-effort) */
+        await recordQuoteHistory(
+          rows.map((r) => ({
+            source: r.source,
+            gameSlug: r.gameSlug,
+            productKey: `GB:${r.serverName}`,
+            buyPrice: r.buyPrice,
+            sellPrice: r.sellPrice,
+            at: r.fetchedAt,
+          }))
+        ).catch(() => undefined);
+      }
     } catch {
       /* toplayıcı sayfayı asla düşürmez */
     } finally {

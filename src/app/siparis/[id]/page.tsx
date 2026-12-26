@@ -42,9 +42,13 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-black md:text-2xl">
-          <Link href={`/ilan/${order.listingId}`} className="hover:text-brand">
-            {order.listingTitle}
-          </Link>
+          {order.listingId ? (
+            <Link href={`/ilan/${order.listingId}`} className="hover:text-brand">
+              {order.listingTitle}
+            </Link>
+          ) : (
+            order.listingTitle
+          )}
         </h1>
         <span className={`rounded-full px-3 py-1 text-xs font-bold ${orderStatusCls(order.status)}`}>
           {ORDER_STATUS_LABELS[order.status] ?? order.status}

@@ -1,11 +1,12 @@
-export const CATEGORIES = ["GB", "ITEM", "KC", "PET", "ACCOUNT", "OTHER"] as const;
+export const CATEGORIES = ["GB", "ITEM", "KC", "PET", "ACCOUNT", "CURRENCY", "OTHER"] as const;
 
 export const CATEGORY_LABELS: Record<string, string> = {
   GB: "Gold Bar (GB)",
   ITEM: "Eşya",
   KC: "Knight Cash",
   PET: "Pet",
-  ACCOUNT: "Hesap",
+  ACCOUNT: "Hesap/Karakter",
+  CURRENCY: "Oyun Parası",
   OTHER: "Diğer",
 };
 

@@ -100,3 +100,16 @@ PENDING ──satıcı kabul──▶ ACCEPTED ──alıcı öder+bildirir─�
 - Eski akış (ACCEPTED'dan doğrudan COMPLETED) kaldırıldı; teslim onayı zorunlu.
 - `orders.product_key` kolonu eklendi (borsa takaslarında bakiye iadesi için).
 - `holdings` tablosu seed + migration ile gelir; mevcut DB'ler otomatik migrate olur.
+
+## 6. Faz 2 Uygulama Notları (env-kapılı)
+- Kalıcı DB: `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` libsql uzak desteği mevcuttu;
+  üretimde env girildiğinde `/tmp` yerine kalıcı DB kullanılır.
+- Gerçek emanet: `ESCROW_WALLET_ADDRESS` tanımlıysa alıcı USDT'yi platform adresine
+  gönderir; `report_payment` tx hash'i TronGrid TRC20 transferleriyle doğrular
+  (alıcı, tutar ≥ beklenenin %99.5'i, çift kullanım koruması). Doğrulama başarısızsa
+  sipariş PAID olmaz. Ödeme, teslim onayında satıcıya serbest bırakma sırasına girer;
+  gerçek gönderim admin panelinden tx ile işaretlenir (anahtar sunucu dışında tutulur).
+- Moderasyon: `ADMIN_EMAILS` listesindeki hesaplar `/admin`'den uyuşmazlık çözer
+  ve emanet ödemelerini kapatır.
+- Şifre sıfırlama: tek kullanımlık, 1 saatlik token (hash'li saklanır); e-posta
+  Resend ile, anahtar yoksa konsola (dev).

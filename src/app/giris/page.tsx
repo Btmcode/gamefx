@@ -66,6 +66,11 @@ function LoginForm() {
       {error && (
         <p className="rounded-lg border border-down/40 bg-down/10 px-3 py-2 text-sm text-down">{error}</p>
       )}
+      <p className="text-right text-sm">
+        <Link href="/sifre-unuttum" className="text-muted hover:text-brand hover:underline">
+          Şifrenizi mi unuttunuz?
+        </Link>
+      </p>
       <button
         type="submit"
         disabled={busy}

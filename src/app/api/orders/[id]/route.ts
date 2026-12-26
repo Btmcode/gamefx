@@ -9,7 +9,10 @@ import {
   reportOrderPayment,
   confirmOrderPayment,
   cancelOrderWithRevert,
+  findOrderIdByTxHash,
+  markOrderEscrowVerified,
 } from "@/lib/db";
+import { escrowConfig, verifyEscrowDeposit } from "@/lib/escrow";
 import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +38,14 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     listMessages(order.id),
     getReviewForOrder(order.id),
   ]);
-  return NextResponse.json({ order, listing, messages, review });
+  const escrow = escrowConfig();
+  return NextResponse.json({
+    order,
+    listing,
+    messages,
+    review,
+    escrow: { enabled: escrow.enabled, address: escrow.address, network: escrow.network },
+  });
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -72,11 +82,29 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
           : "Bu siparişe ödeme bildirilemez."
       );
     }
-    if (!order.payAddress) return fail("Satıcının USDT cüzdan adresi tanımlı değil. Satıcıyla mesajlaşarak ödeme detayını netleştirin.");
     const txHash = typeof body?.txHash === "string" ? body.txHash.trim() : "";
     if (!/^[A-Za-z0-9]{16,128}$/.test(txHash)) {
       return fail("Geçerli bir tx hash girin (16-128 karakter).");
     }
+    const escrow = escrowConfig();
+    if (escrow.enabled) {
+      /* Gerçek emanet: fon platform adresine geldi mi zincirden doğrula. */
+      const usedBy = await findOrderIdByTxHash(txHash);
+      if (usedBy && usedBy !== order.id) {
+        return fail("Bu tx hash başka bir siparişte kullanılmış. Ödemeyi bu sipariş için tekrar göndermeyin; destekle görüşün.");
+      }
+      const res = await verifyEscrowDeposit({ txHash, expectedUsdt: order.usdtAmount });
+      if (!res.ok) {
+        return NextResponse.json(
+          { error: res.message },
+          { status: res.reason === "api_error" ? 502 : 400 }
+        );
+      }
+      await reportOrderPayment(order.id, txHash);
+      await markOrderEscrowVerified(order.id, res.amountUsdt);
+      return done();
+    }
+    if (!order.payAddress) return fail("Satıcının USDT cüzdan adresi tanımlı değil. Satıcıyla mesajlaşarak ödeme detayını netleştirin.");
     await reportOrderPayment(order.id, txHash);
     return done();
   }

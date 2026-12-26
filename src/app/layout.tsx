@@ -3,7 +3,7 @@ import Link from "next/link";
 import "./globals.css";
 import Header from "@/components/Header";
 import { LogoMark } from "@/components/Logo";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminEmail } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "GameFX — Oyun Varlıkları Borsası",
@@ -21,7 +21,10 @@ export default async function RootLayout({
   return (
     <html lang="tr">
       <body>
-        <Header user={session ? { uid: session.uid, name: session.name, email: session.email } : null} />
+        <Header
+          user={session ? { uid: session.uid, name: session.name, email: session.email } : null}
+          isAdmin={session ? isAdminEmail(session.email) : false}
+        />
         <main className="mx-auto w-full max-w-[1440px] px-4 pb-20 pt-6 sm:px-6">{children}</main>
         <footer className="border-t border-white/[0.06] bg-panel/40">
           <div className="mx-auto grid max-w-[1440px] gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">

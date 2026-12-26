@@ -32,10 +32,12 @@ export default function PaymentPanel({
   order,
   isBuyer,
   isSeller,
+  escrow,
 }: {
   order: OrderRow;
   isBuyer: boolean;
   isSeller: boolean;
+  escrow?: { enabled: boolean; address: string | null; network: string };
 }) {
   const router = useRouter();
   const [txHash, setTxHash] = useState("");
@@ -113,7 +115,9 @@ export default function PaymentPanel({
 
       {order.status === "PAID" && isBuyer && (
         <p className="mb-4 rounded-lg border border-brand/40 bg-brand/10 px-3 py-2 text-sm text-brand">
-          Ödeme bildiriminiz alındı; satıcının ödemeyi onaylaması bekleniyor.
+          {order.escrowVerified
+            ? "Ödeme zincir üzerinde doğrulandı ve emanete alındı. Satıcı teslimi başlatacak; fon, teslimi onayladığınızda serbest kalır."
+            : "Ödeme bildiriminiz alındı; satıcının ödemeyi onaylaması bekleniyor."}
         </p>
       )}
 
@@ -238,8 +242,25 @@ export default function PaymentPanel({
         )}
       </div>
 
-      {/* Satıcı cüzdan adresi */}
-      {order.payAddress ? (
+      {/* Emanet adresi (platform) */}
+      {escrow?.enabled && escrow.address ? (
+        <div className="mt-4">
+          <p className="mb-1 text-xs font-medium text-muted">
+            Emanet adresi — {escrow.network} (platform cüzdanı)
+          </p>
+          <div className="flex items-center gap-2">
+            <code className="min-w-0 flex-1 break-all rounded-lg border border-brand/40 bg-brand/5 px-3 py-2 font-mono text-xs text-slate-200">
+              {escrow.address}
+            </code>
+            <CopyButton text={escrow.address} label="Emanet adresini kopyala" />
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted">
+            USDT&apos;yi yalnızca bu adrese gönderin. Fon emanette tutulur; satıcıya ancak
+            teslimi onayladığınızda aktarılır. Transfer sonrası tx hash&apos;i aşağıya girin —
+            ödeme zincir üzerinde doğrulanır.
+          </p>
+        </div>
+      ) : order.payAddress ? (
         <div className="mt-4">
           <p className="mb-1 text-xs font-medium text-muted">
             Satıcı USDT adresi ({order.payNetwork ?? "TRC20"})
@@ -263,7 +284,7 @@ export default function PaymentPanel({
       )}
 
       {/* Alıcı: tx hash bildir (yalnızca satıcı kabul ettikten sonra) */}
-      {isBuyer && order.status === "ACCEPTED" && order.payAddress && (
+      {isBuyer && order.status === "ACCEPTED" && (order.payAddress || escrow?.enabled) && (
         <div className="mt-4 border-t border-edge pt-4">
           <p className="mb-1 text-xs font-medium text-muted">
             Ödemeyi yaptınız mı? Tx hash girin:
@@ -319,7 +340,13 @@ export default function PaymentPanel({
           >
             Explorer&apos;da doğrula ↗
           </a>
-          {order.paymentConfirmed ? (
+          {order.escrowVerified ? (
+            <p className="mt-3 rounded-lg border border-up/40 bg-up/10 px-3 py-2 text-sm text-up">
+              ✓ Ödeme zincir üzerinde doğrulandı — emanete alındı
+              {order.escrowAmountUsdt != null ? ` (${order.escrowAmountUsdt.toFixed(2)} USDT)` : ""}.
+              Teslim edip işaretlediğinizde fon size serbest bırakılır.
+            </p>
+          ) : order.paymentConfirmed ? (
             <p className="mt-3 rounded-lg border border-up/40 bg-up/10 px-3 py-2 text-sm text-up">
               ✓ Ödemenin alındığını onayladınız
               {order.paymentConfirmedAt && mounted
@@ -338,10 +365,16 @@ export default function PaymentPanel({
               {busy ? "..." : "Ödemeyi Aldım, Onaylıyorum"}
             </button>
           )}
-          <p className="mt-1 text-[11px] text-muted">
-            Onaylamadan önce tutarın cüzdanınıza ulaştığını explorer/cüzdan uygulamasından
-            mutlaka kontrol edin.
-          </p>
+          {order.escrowVerified ? (
+            <p className="mt-1 text-[11px] text-muted">
+              Bu siparişte ödeme platform emanetine alındı; tutar zincirde doğrulandı.
+            </p>
+          ) : (
+            <p className="mt-1 text-[11px] text-muted">
+              Onaylamadan önce tutarın cüzdanınıza ulaştığını explorer/cüzdan uygulamasından
+              mutlaka kontrol edin.
+            </p>
+          )}
         </div>
       )}
 

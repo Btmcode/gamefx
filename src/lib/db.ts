@@ -68,6 +68,20 @@ export async function ensureDb(): Promise<Client> {
         "ALTER TABLE orders ADD COLUMN payment_reported_at TEXT",
         "ALTER TABLE orders ADD COLUMN payment_confirmed INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE orders ADD COLUMN payment_confirmed_at TEXT",
+        "ALTER TABLE orders ADD COLUMN escrow_verified INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE orders ADD COLUMN escrow_verified_at TEXT",
+        "ALTER TABLE orders ADD COLUMN escrow_amount_usdt REAL",
+        "ALTER TABLE orders ADD COLUMN escrow_released_at TEXT",
+        "ALTER TABLE orders ADD COLUMN escrow_release_tx TEXT",
+        `CREATE TABLE IF NOT EXISTS password_resets (
+          id TEXT PRIMARY KEY,
+          email TEXT NOT NULL,
+          token_hash TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          used_at TEXT,
+          created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`,
+        "CREATE INDEX IF NOT EXISTS idx_password_resets_hash ON password_resets(token_hash)",
         `CREATE TABLE IF NOT EXISTS source_quotes (
           id TEXT PRIMARY KEY,
           source TEXT NOT NULL,
@@ -295,6 +309,11 @@ export interface OrderRow {
   paymentReportedAt: string | null;
   paymentConfirmed: boolean;
   paymentConfirmedAt: string | null;
+  escrowVerified: boolean;
+  escrowVerifiedAt: string | null;
+  escrowAmountUsdt: number | null;
+  escrowReleasedAt: string | null;
+  escrowReleaseTx: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -789,6 +808,11 @@ function mapOrder(r: Record<string, unknown>): OrderRow {
     paymentReportedAt: r.payment_reported_at ? str(r.payment_reported_at) : null,
     paymentConfirmed: num(r.payment_confirmed) === 1,
     paymentConfirmedAt: r.payment_confirmed_at ? str(r.payment_confirmed_at) : null,
+    escrowVerified: num(r.escrow_verified) === 1,
+    escrowVerifiedAt: r.escrow_verified_at ? str(r.escrow_verified_at) : null,
+    escrowAmountUsdt: r.escrow_amount_usdt == null ? null : num(r.escrow_amount_usdt),
+    escrowReleasedAt: r.escrow_released_at ? str(r.escrow_released_at) : null,
+    escrowReleaseTx: r.escrow_release_tx ? str(r.escrow_release_tx) : null,
     createdAt: str(r.created_at),
     updatedAt: str(r.updated_at),
   };
@@ -966,8 +990,8 @@ export async function completeOrder(id: string): Promise<void> {
     if (str(o.status) === "COMPLETED") { await tx.commit(); return; }
     const t = nowIso();
     await tx.execute({
-      sql: "UPDATE orders SET status = 'COMPLETED', updated_at = ? WHERE id = ?",
-      args: [t, id],
+      sql: "UPDATE orders SET status = 'COMPLETED', updated_at = ?, escrow_released_at = CASE WHEN escrow_verified = 1 AND escrow_released_at IS NULL THEN ? ELSE escrow_released_at END WHERE id = ?",
+      args: [t, t, id],
     });
     await tx.execute({
       sql: `UPDATE listings SET stock = MAX(stock - ?, 0),
@@ -1692,4 +1716,83 @@ export async function listQuoteHistory(
       };
     })
     .reverse();
+}
+
+  /* --- Faz 2: emanet (escrow) + şifre sıfırlama --- */
+export async function markOrderEscrowVerified(orderId: string, amountUsdt: number): Promise<void> {
+  const db = await ensureDb();
+  const t = nowIso();
+  await db.execute({
+    sql: "UPDATE orders SET escrow_verified = 1, escrow_verified_at = ?, escrow_amount_usdt = ?, updated_at = ? WHERE id = ?",
+    args: [t, amountUsdt, t, orderId],
+  });
+}
+
+export async function findOrderIdByTxHash(txHash: string): Promise<string | null> {
+  const db = await ensureDb();
+  const r = await db.execute({
+    sql: "SELECT id FROM orders WHERE lower(tx_hash) = lower(?) LIMIT 1",
+    args: [txHash.trim()],
+  });
+  return r.rows[0] ? str((r.rows[0] as Record<string, unknown>).id) : null;
+}
+
+export async function setEscrowReleaseTx(orderId: string, txHash: string): Promise<void> {
+  const db = await ensureDb();
+  await db.execute({
+    sql: "UPDATE orders SET escrow_release_tx = ?, updated_at = ? WHERE id = ?",
+    args: [txHash.trim(), nowIso(), orderId],
+  });
+}
+
+export async function listDisputedOrders(): Promise<OrderRow[]> {
+  const db = await ensureDb();
+  const r = await db.execute({
+    sql: `${ORDER_SELECT} WHERE o.status = 'DISPUTED' ORDER BY o.updated_at DESC`,
+  });
+  return r.rows.map((row) => mapOrder(row as Record<string, unknown>));
+}
+
+/** Zincir doğrulaması yapılmış ama emanet fonu henüz gönderilmemiş siparişler. */
+export async function listEscrowPayoutsDue(): Promise<OrderRow[]> {
+  const db = await ensureDb();
+  const r = await db.execute({
+    sql: `${ORDER_SELECT} WHERE o.escrow_verified = 1 AND o.escrow_release_tx IS NULL AND o.status IN ('COMPLETED', 'CANCELLED') ORDER BY o.updated_at DESC`,
+  });
+  return r.rows.map((row) => mapOrder(row as Record<string, unknown>));
+}
+
+export async function createPasswordReset(email: string, tokenHash: string, expiresAt: string): Promise<void> {
+  const db = await ensureDb();
+  await db.execute({ sql: "DELETE FROM password_resets WHERE email = ?", args: [email] });
+  await db.execute({
+    sql: "INSERT INTO password_resets (id, email, token_hash, expires_at) VALUES (?, ?, ?, ?)",
+    args: [uid(), email, tokenHash, expiresAt],
+  });
+}
+
+/** Token'ı tüketir (tek kullanımlık); geçerliyse hesabın e-postasını döner. */
+export async function consumePasswordReset(tokenHash: string): Promise<string | null> {
+  const db = await ensureDb();
+  const r = await db.execute({
+    sql: "SELECT id, email, expires_at, used_at FROM password_resets WHERE token_hash = ? LIMIT 1",
+    args: [tokenHash],
+  });
+  if (!r.rows[0]) return null;
+  const row = r.rows[0] as Record<string, unknown>;
+  if (row.used_at) return null;
+  if (new Date(str(row.expires_at)).getTime() < Date.now()) return null;
+  await db.execute({
+    sql: "UPDATE password_resets SET used_at = ? WHERE id = ?",
+    args: [nowIso(), str(row.id)],
+  });
+  return str(row.email);
+}
+
+export async function setUserPasswordByEmail(email: string, passwordHash: string): Promise<void> {
+  const db = await ensureDb();
+  await db.execute({
+    sql: "UPDATE users SET password_hash = ? WHERE email = ?",
+    args: [passwordHash, email],
+  });
 }

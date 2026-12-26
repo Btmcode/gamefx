@@ -6,8 +6,10 @@ import Logo from "@/components/Logo";
 
 export default function Header({
   user,
+  isAdmin,
 }: {
   user: { uid: string; name: string; email: string } | null;
+  isAdmin?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -27,6 +29,7 @@ export default function Header({
           { href: "/siparisler", label: "Siparişlerim" },
           { href: "/ilanlarim", label: "İlanlarım" },
           { href: "/favoriler", label: "Favorilerim" },
+          ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
         ]
       : []),
   ];

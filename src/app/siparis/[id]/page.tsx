@@ -14,6 +14,7 @@ import OrderActions from "@/components/OrderActions";
 import ChatBox from "@/components/ChatBox";
 import ReviewForm from "@/components/ReviewForm";
 import PaymentPanel from "@/components/PaymentPanel";
+import { escrowConfig } from "@/lib/escrow";
 import { Stars } from "@/components/ListingCard";
 
 export const dynamic = "force-dynamic";
@@ -94,7 +95,7 @@ export default async function OrderPage({ params }: { params: { id: string } }) 
         </div>
 
         <div className="space-y-4 self-start lg:sticky lg:top-28">
-          <PaymentPanel order={order} isBuyer={isBuyer} isSeller={isSeller} />
+          <PaymentPanel order={order} isBuyer={isBuyer} isSeller={isSeller} escrow={escrowConfig()} />
 
           <div className="rounded-xl border border-edge bg-panel p-5">
             <h3 className="mb-2 font-bold">İşlemler</h3>

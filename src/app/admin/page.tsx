@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { listDisputedOrders, listEscrowPayoutsDue } from "@/lib/db";
+import { listDisputedOrders, listEscrowPayoutsDue, listSuspiciousPairs } from "@/lib/db";
 import { getSession, isAdminEmail } from "@/lib/auth";
 import { fmtTRY, fmtUsdt } from "@/lib/format";
 import { ORDER_STATUS_LABELS } from "@/lib/labels";
 import AdminOrderActions from "@/components/AdminOrderActions";
+import AdminVerifySeller from "@/components/AdminVerifySeller";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +14,10 @@ export default async function AdminPage() {
   if (!session) redirect("/giris?next=/admin");
   if (!isAdminEmail(session.email)) notFound();
 
-  const [disputes, payouts] = await Promise.all([
+  const [disputes, payouts, suspicious] = await Promise.all([
     listDisputedOrders(),
     listEscrowPayoutsDue(),
+    listSuspiciousPairs(),
   ]);
 
   return (
@@ -101,6 +103,9 @@ export default async function AdminPage() {
                       {o.escrowAmountUsdt != null && (
                         <span className="text-brand"> · {fmtUsdt(o.escrowAmountUsdt)} USDT emanette</span>
                       )}
+                      {o.sellerPayoutUsdt != null && (
+                        <span className="text-up"> · satıcıya {fmtUsdt(o.sellerPayoutUsdt)} USDT</span>
+                      )}
                     </p>
                     {o.payAddress && (
                       <p className="mt-1 break-all font-mono text-[11px] text-muted">
@@ -112,6 +117,43 @@ export default async function AdminPage() {
                     <AdminOrderActions orderId={o.id} mode="payout" />
                   </div>
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="mb-1 text-lg font-bold">Satıcı doğrulama</h2>
+        <p className="mb-3 text-sm text-muted">
+          E-postayı girin; satıcı profilinde ve ilan kartlarında "✓ Doğrulanmış satıcı" rozeti görünür.
+        </p>
+        <div className="card-gfx p-4">
+          <AdminVerifySeller />
+        </div>
+      </section>
+
+      <section>
+        <h2 className="mb-1 text-lg font-bold">Şüpheli işlemler (wash-trade)</h2>
+        <p className="mb-3 text-sm text-muted">
+          Son 7 günde iki hesap arasında iki yönlü tekrarlı işlem örüntüleri. Otomatik ceza uygulanmaz;
+          inceleme için işaretlenir.
+        </p>
+        {suspicious.length === 0 ? (
+          <div className="card-gfx p-6 text-sm text-muted">Şüpheli örüntü bulunamadı.</div>
+        ) : (
+          <div className="space-y-3">
+            {suspicious.map((p) => (
+              <div key={`${p.userAId}-${p.userBId}`} className="card-gfx p-4 text-sm">
+                <p className="font-semibold">
+                  <Link href={`/satici/${p.userAId}`} className="hover:text-brand">{p.nameA}</Link>
+                  {" ↔ "}
+                  <Link href={`/satici/${p.userBId}`} className="hover:text-brand">{p.nameB}</Link>
+                </p>
+                <p className="mt-1 font-mono text-xs tabular-nums text-muted">
+                  {p.total} işlem ({p.aToB} + {p.bToA}) · hacim {fmtTRY(p.volumeTry)} · son işlem{" "}
+                  {new Date(p.lastAt).toLocaleString("tr-TR")}
+                </p>
               </div>
             ))}
           </div>

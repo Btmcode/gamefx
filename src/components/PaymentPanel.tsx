@@ -234,6 +234,26 @@ export default function PaymentPanel({
             (sipariş anında alındı, tutar kilitlendi)
           </p>
         )}
+        {order.escrowVerified && order.feeUsdt != null && (
+          <>
+            <div className="flex items-center justify-between rounded-lg border border-edge bg-bg px-3 py-2">
+              <span className="text-muted">
+                Platform ücreti{order.feeRate != null ? ` (%${Math.round(order.feeRate * 100)})` : ""}
+              </span>
+              <span className="font-mono text-sm tabular-nums text-slate-300">
+                -{fmtUsdt(order.feeUsdt)} USDT
+              </span>
+            </div>
+            {order.sellerPayoutUsdt != null && (
+              <div className="flex items-center justify-between rounded-lg border border-edge bg-bg px-3 py-2">
+                <span className="text-muted">Satıcıya ödenecek</span>
+                <span className="font-mono font-bold tabular-nums text-up">
+                  {fmtUsdt(order.sellerPayoutUsdt)} USDT
+                </span>
+              </div>
+            )}
+          </>
+        )}
         {order.usdtAmount == null && (
           <p className="text-[11px] text-muted">
             Canlı USDT/TRY kuru alınamadığı için USDT tutarı otomatik hesaplanmadı; satıcıyla

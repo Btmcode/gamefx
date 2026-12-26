@@ -138,3 +138,33 @@ export async function verifyEscrowDeposit(args: {
   }
   return { ok: true, from: hit.from, amountUsdt: hit.amountUsdt, timestamp: hit.timestamp };
 }
+
+/* ---------------- Faz 3: platform ücreti ----------------
+ * Para birimi (GB/KC/UC/RP/VP) işlemlerinde %5, eşya/hesap/pet işlemlerinde %10.
+ * Env ile değiştirilebilir: FEE_MONEY_PCT / FEE_ITEM_PCT (yüzde, örn. 5 / 10).
+ * Ücret yalnızca emanet modunda tahsil edilir (satıcıya ödenecek tutardan düşülür).
+ */
+export type FeeKind = "money" | "item";
+
+export interface FeeResult {
+  feeUsdt: number;
+  payoutUsdt: number;
+  rate: number;
+}
+
+function pctEnv(name: string, fallback: number): number {
+  const v = Number(process.env[name]);
+  if (!Number.isFinite(v) || v < 0) return fallback;
+  return Math.min(v, 50);
+}
+
+export function computeFee(kind: FeeKind, amountUsdt: number): FeeResult {
+  const pct = kind === "money" ? pctEnv("FEE_MONEY_PCT", 5) : pctEnv("FEE_ITEM_PCT", 10);
+  const rate = pct / 100;
+  const feeUsdt = Math.round(amountUsdt * rate * 100) / 100;
+  return {
+    feeUsdt,
+    payoutUsdt: Math.round((amountUsdt - feeUsdt) * 100) / 100,
+    rate,
+  };
+}

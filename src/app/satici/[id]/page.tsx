@@ -5,6 +5,7 @@ import {
   getSellerStats,
   listListings,
   listReviewsForSeller,
+  getSellerReputation,
 } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { fmtNum } from "@/lib/format";
@@ -23,10 +24,11 @@ export default async function SellerPage({ params }: { params: { id: string } })
   if (!user) notFound();
 
   const session = getSession();
-  const [stats, listings, reviews] = await Promise.all([
+  const [stats, listings, reviews, rep] = await Promise.all([
     getSellerStats(user.id),
     listListings({ sellerId: user.id, sort: "newest" }),
     listReviewsForSeller(user.id, 10),
+    getSellerReputation(user.id),
   ]);
 
   return (
@@ -37,7 +39,14 @@ export default async function SellerPage({ params }: { params: { id: string } })
             {user.name.charAt(0).toUpperCase()}
           </span>
           <div>
-            <h1 className="text-2xl font-black">{user.name}</h1>
+            <h1 className="flex items-center gap-2 text-2xl font-black">
+              {user.name}
+              {user.isVerified && (
+                <span className="rounded-full bg-brand2/20 px-2 py-0.5 text-[11px] font-bold text-brand2">
+                  ✓ Doğrulanmış satıcı
+                </span>
+              )}
+            </h1>
             <p className="text-sm text-muted">
               {user.city ? `${user.city} · ` : ""}
               üye olma: {new Date(user.createdAt).toLocaleDateString("tr-TR")}
@@ -78,6 +87,26 @@ export default async function SellerPage({ params }: { params: { id: string } })
             <div className="text-xl font-black">{fmtNum(stats.ratingCount, 0)}</div>
             <div className="text-xs text-muted">Değerlendirme</div>
           </div>
+        </div>
+        <div className="mt-4 rounded-xl border border-edge bg-bg px-4 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-semibold">İtibar puanı</span>
+            <span className="rounded-full bg-brand/15 px-2.5 py-1 text-xs font-bold text-brand">
+              {rep.tier} · {rep.score}/100
+            </span>
+          </div>
+          <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/5">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#B9821E] to-brand"
+              style={{ width: `${rep.score}%` }}
+            />
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            Puan; değerlendirme ortalaması, tamamlanan satış sayısı, doğrulama durumu ve
+            uyuşmazlık geçmişine göre hesaplanır.
+            {rep.cancelledAfterPaid > 0 &&
+              ` Bu satıcının ödemesi alınmış ${rep.cancelledAfterPaid} siparişi uyuşmazlık sonrası iptal edildi.`}
+          </p>
         </div>
       </section>
 

@@ -104,6 +104,14 @@ export default function ListingCard({
           <Link href={`/satici/${listing.sellerId}`} className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-300 hover:text-brand">
             {listing.sellerName}
           </Link>
+          {listing.sellerVerified && (
+            <span
+              className="shrink-0 rounded-full bg-brand2/20 px-1.5 py-0.5 text-[10px] font-bold text-brand2"
+              title="Doğrulanmış satıcı"
+            >
+              ✓
+            </span>
+          )}
           <Stars rating={listing.sellerRating} count={listing.sellerRatingCount} />
         </div>
 

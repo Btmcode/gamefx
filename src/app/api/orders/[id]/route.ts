@@ -12,7 +12,7 @@ import {
   findOrderIdByTxHash,
   markOrderEscrowVerified,
 } from "@/lib/db";
-import { escrowConfig, verifyEscrowDeposit } from "@/lib/escrow";
+import { escrowConfig, verifyEscrowDeposit, computeFee, type FeeKind } from "@/lib/escrow";
 import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -100,8 +100,22 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
           { status: res.reason === "api_error" ? 502 : 400 }
         );
       }
+      /* Platform ücreti: para birimi %5, eşya/hesap %10 (env ile ayarlanır). */
+      let feeKind: FeeKind = "item";
+      if (order.listingId) {
+        const l = await getListingById(order.listingId);
+        if (l && (l.category === "GB" || l.category === "KC" || l.category === "CURRENCY")) {
+          feeKind = "money";
+        }
+      } else if (order.productKey) {
+        const pk = order.productKey.toUpperCase();
+        if (pk.startsWith("GB:") || pk.includes(" UC ") || pk.endsWith(" UC") || pk.includes(" RP ") || pk.endsWith(" RP") || pk.includes(" VP ") || pk.endsWith(" VP")) {
+          feeKind = "money";
+        }
+      }
+      const fee = computeFee(feeKind, res.amountUsdt);
       await reportOrderPayment(order.id, txHash);
-      await markOrderEscrowVerified(order.id, res.amountUsdt);
+      await markOrderEscrowVerified(order.id, res.amountUsdt, fee.feeUsdt, fee.payoutUsdt, fee.rate);
       return done();
     }
     if (!order.payAddress) return fail("Satıcının USDT cüzdan adresi tanımlı değil. Satıcıyla mesajlaşarak ödeme detayını netleştirin.");

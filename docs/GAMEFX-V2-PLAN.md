@@ -113,3 +113,16 @@ PENDING ──satıcı kabul──▶ ACCEPTED ──alıcı öder+bildirir─�
   ve emanet ödemelerini kapatır.
 - Şifre sıfırlama: tek kullanımlık, 1 saatlik token (hash'li saklanır); e-posta
   Resend ile, anahtar yoksa konsola (dev).
+
+## 7. Faz 3 notları (uygulandı)
+- Platform ücreti (emanet modunda satıcı ödemesinden düşülür): para birimi %5,
+  eşya/hesap/pet %10; `FEE_MONEY_PCT`/`FEE_ITEM_PCT` env ile ayarlanır.
+  Ücret ve net ödeme sipariş sayfasında gösterilir, admin panelinde izlenir.
+- Satıcı doğrulama: `users.is_verified` + admin panelinden e-posta ile işaretlenir;
+  profil ve ilan kartlarında rozet görünür.
+- İtibar puanı (0-100): değerlendirme (%55) + tamamlanan satış (max %30) +
+  doğrulama bonusu (%10) − ödemesi alınmış iptal cezası. Kademe etiketleri:
+  Yeni / Yükselen / Güvenilir / Elit satıcı.
+- Wash-trade: son 7 günde iki hesap arası iki yönlü tekrarlı borsa işlemleri
+  admin panelinde işaretlenir (otomatik ceza yok). Borsa eşleşmesi kendinden
+  eşleşmeyi zaten engeller; bu kontrol iki hesaplı sahte hacmi yakalar.

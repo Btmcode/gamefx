@@ -73,6 +73,11 @@ export async function ensureDb(): Promise<Client> {
         "ALTER TABLE orders ADD COLUMN escrow_amount_usdt REAL",
         "ALTER TABLE orders ADD COLUMN escrow_released_at TEXT",
         "ALTER TABLE orders ADD COLUMN escrow_release_tx TEXT",
+        "ALTER TABLE orders ADD COLUMN fee_usdt REAL",
+        "ALTER TABLE orders ADD COLUMN fee_rate REAL",
+        "ALTER TABLE orders ADD COLUMN seller_payout_usdt REAL",
+        "ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN verified_at TEXT",
         `CREATE TABLE IF NOT EXISTS password_resets (
           id TEXT PRIMARY KEY,
           email TEXT NOT NULL,
@@ -240,6 +245,8 @@ export interface UserRow {
   city: string | null;
   usdtAddress: string | null;
   usdtNetwork: string;
+  isVerified: boolean;
+  verifiedAt: string | null;
   createdAt: string;
 }
 
@@ -281,6 +288,7 @@ export interface ListingRow {
   sellerRating: number | null;
   sellerRatingCount: number;
   sellerCompleted: number;
+  sellerVerified: boolean;
 }
 
 export interface OrderRow {
@@ -314,6 +322,9 @@ export interface OrderRow {
   escrowAmountUsdt: number | null;
   escrowReleasedAt: string | null;
   escrowReleaseTx: string | null;
+  feeUsdt: number | null;
+  feeRate: number | null;
+  sellerPayoutUsdt: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -371,6 +382,8 @@ function mapUser(r: Record<string, unknown>): UserRow {
     whatsapp: r.whatsapp ? str(r.whatsapp) : null,
     city: r.city ? str(r.city) : null,
     usdtAddress: r.usdt_address ? str(r.usdt_address) : null,
+    isVerified: num(r.is_verified) === 1,
+    verifiedAt: r.verified_at ? str(r.verified_at) : null,
     usdtNetwork: r.usdt_network ? str(r.usdt_network) : "TRC20",
     createdAt: str(r.created_at),
   };
@@ -483,7 +496,7 @@ export async function countUsers(): Promise<number> {
 /* ------------------------------------------------------------------ */
 
 const LISTING_SELECT = `
-  SELECT l.*, u.name AS seller_name, u.city AS seller_city,
+  SELECT l.*, u.name AS seller_name, u.city AS seller_city, u.is_verified AS seller_verified,
          g.slug AS game_slug, g.name AS game_name, g.short AS game_short, g.color AS game_color,
          s.name AS server_name,
          rev.avg_rating AS seller_rating, rev.rating_count AS seller_rating_count,
@@ -525,6 +538,7 @@ function mapListing(r: Record<string, unknown>): ListingRow {
     views: num(r.views),
     createdAt: str(r.created_at),
     updatedAt: str(r.updated_at),
+    sellerVerified: num(r.seller_verified) === 1,
     sellerRating: r.seller_rating == null ? null : num(r.seller_rating),
     sellerRatingCount: num(r.seller_rating_count),
     sellerCompleted: num(r.seller_completed),
@@ -813,6 +827,9 @@ function mapOrder(r: Record<string, unknown>): OrderRow {
     escrowAmountUsdt: r.escrow_amount_usdt == null ? null : num(r.escrow_amount_usdt),
     escrowReleasedAt: r.escrow_released_at ? str(r.escrow_released_at) : null,
     escrowReleaseTx: r.escrow_release_tx ? str(r.escrow_release_tx) : null,
+    feeUsdt: r.fee_usdt == null ? null : num(r.fee_usdt),
+    feeRate: r.fee_rate == null ? null : num(r.fee_rate),
+    sellerPayoutUsdt: r.seller_payout_usdt == null ? null : num(r.seller_payout_usdt),
     createdAt: str(r.created_at),
     updatedAt: str(r.updated_at),
   };
@@ -1719,12 +1736,18 @@ export async function listQuoteHistory(
 }
 
   /* --- Faz 2: emanet (escrow) + şifre sıfırlama --- */
-export async function markOrderEscrowVerified(orderId: string, amountUsdt: number): Promise<void> {
+export async function markOrderEscrowVerified(
+  orderId: string,
+  amountUsdt: number,
+  feeUsdt: number,
+  payoutUsdt: number,
+  feeRate: number
+): Promise<void> {
   const db = await ensureDb();
   const t = nowIso();
   await db.execute({
-    sql: "UPDATE orders SET escrow_verified = 1, escrow_verified_at = ?, escrow_amount_usdt = ?, updated_at = ? WHERE id = ?",
-    args: [t, amountUsdt, t, orderId],
+    sql: "UPDATE orders SET escrow_verified = 1, escrow_verified_at = ?, escrow_amount_usdt = ?, fee_usdt = ?, seller_payout_usdt = ?, fee_rate = ?, updated_at = ? WHERE id = ?",
+    args: [t, amountUsdt, feeUsdt, payoutUsdt, feeRate, t, orderId],
   });
 }
 
@@ -1794,5 +1817,97 @@ export async function setUserPasswordByEmail(email: string, passwordHash: string
   await db.execute({
     sql: "UPDATE users SET password_hash = ? WHERE email = ?",
     args: [passwordHash, email],
+  });
+}
+
+
+/* --- Faz 3: satıcı doğrulama, itibar, wash-trade tespiti --- */
+export async function verifySellerByEmail(email: string): Promise<boolean> {
+  const db = await ensureDb();
+  const r = await db.execute({
+    sql: "UPDATE users SET is_verified = 1, verified_at = ? WHERE email = ?",
+    args: [nowIso(), email],
+  });
+  return (r.rowsAffected ?? 0) > 0;
+}
+
+export interface SellerReputation {
+  score: number;
+  tier: string;
+  verified: boolean;
+  cancelledAfterPaid: number;
+}
+
+/** İtibar puanı (0-100): değerlendirme + hacim + doğrulama - uyuşmazlık kaybı. */
+export async function getSellerReputation(userId: string): Promise<SellerReputation> {
+  const db = await ensureDb();
+  const stats = await getSellerStats(userId);
+  const u = await getUserById(userId);
+  const c = await db.execute({
+    sql: "SELECT COUNT(*) AS c FROM orders WHERE seller_id = ? AND status = 'CANCELLED' AND payment_reported_at IS NOT NULL",
+    args: [userId],
+  });
+  const cancelledAfterPaid = c.rows[0] ? num((c.rows[0] as Record<string, unknown>).c) : 0;
+  const verified = !!u?.isVerified;
+  const ratingPart = stats.rating != null ? (stats.rating / 5) * 55 : 25;
+  const volumePart = (Math.min(stats.completed, 60) / 60) * 30;
+  const bonus = verified ? 10 : 0;
+  const penalty = Math.min(cancelledAfterPaid * 8, 30);
+  const score = Math.max(0, Math.min(100, Math.round(ratingPart + volumePart + bonus - penalty)));
+  const tier =
+    score >= 85 ? "Elit satıcı" : score >= 65 ? "Güvenilir satıcı" : score >= 40 ? "Yükselen satıcı" : "Yeni satıcı";
+  return { score, tier, verified, cancelledAfterPaid };
+}
+
+export interface SuspiciousPair {
+  userAId: string;
+  userBId: string;
+  nameA: string;
+  nameB: string;
+  total: number;
+  aToB: number;
+  bToA: number;
+  volumeTry: number;
+  lastAt: string;
+}
+
+/**
+ * Wash-trade şüphesi: son 7 günde iki hesap arasında iki yönlü, tekrarlı işlemler.
+ * Eşleşme motoru kendinden eşleşmeyi zaten engeller; bu, iki hesapla sahte hacmi işaretler.
+ */
+export async function listSuspiciousPairs(): Promise<SuspiciousPair[]> {
+  const db = await ensureDb();
+  const r = await db.execute(`
+    SELECT min(t.buy_user_id, t.sell_user_id) AS ua,
+           max(t.buy_user_id, t.sell_user_id) AS ub,
+           ua2.name AS name_a, ub2.name AS name_b,
+           COUNT(*) AS total,
+           SUM(CASE WHEN t.buy_user_id = min(t.buy_user_id, t.sell_user_id) THEN 1 ELSE 0 END) AS a_buy,
+           SUM(t.price * t.qty) AS volume,
+           MAX(t.created_at) AS last_at
+    FROM trades t
+    JOIN users ua2 ON ua2.id = min(t.buy_user_id, t.sell_user_id)
+    JOIN users ub2 ON ub2.id = max(t.buy_user_id, t.sell_user_id)
+    WHERE t.created_at >= datetime('now', '-7 days')
+    GROUP BY ua, ub
+    HAVING a_buy >= 2 AND (total - a_buy) >= 2 AND total >= 5
+    ORDER BY total DESC
+    LIMIT 20
+  `);
+  return r.rows.map((row) => {
+    const x = row as Record<string, unknown>;
+    const total = num(x.total);
+    const aBuy = num(x.a_buy);
+    return {
+      userAId: str(x.ua),
+      userBId: str(x.ub),
+      nameA: str(x.name_a),
+      nameB: str(x.name_b),
+      total,
+      aToB: aBuy,
+      bToA: total - aBuy,
+      volumeTry: num(x.volume),
+      lastAt: str(x.last_at),
+    };
   });
 }

@@ -86,6 +86,26 @@ Anahtar tanımlı değilse `/borsa` GameFX kullanıcılarının teklifleriyle ç
 Ayrıntılar: [`src/lib/enucuzgb.ts`](src/lib/enucuzgb.ts) ve
 [`docs/reverse-engineering-enucuzgb.md`](docs/reverse-engineering-enucuzgb.md) §7.
 
+Aynı anahtar, v2 kapsamı da açılmışsa **Canlı Pazar**'ı (`/canli-pazar`) besler:
+USKO oyun içi canlı pazarcı ilanları (item adı, tüccar, kanal, fiyat, koordinat).
+v2 istemcisi: [`src/lib/canlipazar.ts`](src/lib/canlipazar.ts). Anahtarda v2 yoksa
+veya kanal onaylı değilse sayfa durumu açıkça gösterir (403).
+
+## Ödeme: USDT (3. parti firma yok)
+
+Ödemeler tamamen **self-custodial**dır; iyzico/Stripe vb. bir ödeme kuruluşu
+kullanılmaz ve GameFX paraya hiç temas etmez:
+
+1. Satıcı, profiline (`/profil`) kendi USDT cüzdan adresini ve ağını tanımlar
+   (varsayılan TRC20; BEP20/ERC20 de desteklenir).
+2. Sipariş oluşturulurken TRY tutarının USDT karşılığı, o anki kurla siparişe
+   kilitlenir (`USDT_TRY_RATE` env > CoinGecko > Binance açık kur verisi).
+3. Alıcı ödemeyi **doğrudan satıcının adresine** yapar ve tx hash'i siparişe işler.
+4. Satıcı ödemeyi kendi cüzdanında/explorer'da (TronScan/BscScan/Etherscan)
+   doğrulayıp siparişten onaylar; ardından teslimatı tamamlar.
+
+Yardımcılar: [`src/lib/usdt.ts`](src/lib/usdt.ts).
+
 ## Sayfalar & API
 
 | Rota | Açıklama |
@@ -96,6 +116,8 @@ Ayrıntılar: [`src/lib/enucuzgb.ts`](src/lib/enucuzgb.ts) ve
 | `/ilan-ver` | İlan oluştur (giriş gerekli) |
 | `/ilanlarim` | İlan yönetimi |
 | `/borsa` | GB alış/satış tahtası + teklif formu |
+| `/canli-pazar` | USKO canlı pazarcı ilanları (EnUcuzGB API v2, anahtar-güdümlü) |
+| `/profil` | Profil + USDT cüzdan adresi yönetimi |
 | `/siparisler` | Alış/satış siparişleri |
 | `/siparis/[id]` | Sipariş detayı: durum akışı, mesajlaşma, puanlama |
 | `/favoriler` | Favori ilanlar |

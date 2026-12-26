@@ -6,6 +6,8 @@ import {
   getReviewForOrder,
   setOrderStatus,
   completeOrder,
+  reportOrderPayment,
+  confirmOrderPayment,
 } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 
@@ -43,11 +45,38 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (error || !order) return error;
 
   const body = await req.json().catch(() => null);
-  const next = body?.status as string;
   const isSeller = order.sellerId === session.uid;
   const isBuyer = order.buyerId === session.uid;
 
   const fail = (msg: string) => NextResponse.json({ error: msg }, { status: 400 });
+
+  /* --- USDT ödeme aksiyonları (3. parti firma yok, wallet-to-wallet) --- */
+  const action = body?.action as string | undefined;
+
+  if (action === "report_payment") {
+    if (!isBuyer) return NextResponse.json({ error: "Yalnızca alıcı ödeme bildirebilir." }, { status: 403 });
+    if (order.status === "CANCELLED" || order.status === "COMPLETED") return fail("Bu siparişe ödeme bildirilemez.");
+    if (!order.payAddress) return fail("Satıcının USDT cüzdan adresi tanımlı değil. Satıcıyla mesajlaşarak ödeme detayını netleştirin.");
+    const txHash = typeof body?.txHash === "string" ? body.txHash.trim() : "";
+    if (!/^[A-Za-z0-9]{16,128}$/.test(txHash)) {
+      return fail("Geçerli bir tx hash girin (16-128 karakter).");
+    }
+    await reportOrderPayment(order.id, txHash);
+    const updated = await getOrderById(order.id);
+    return NextResponse.json(updated);
+  }
+
+  if (action === "confirm_payment") {
+    if (!isSeller) return NextResponse.json({ error: "Yalnızca satıcı ödemeyi onaylayabilir." }, { status: 403 });
+    if (!order.txHash) return fail("Önce alıcının ödeme bildirimi (tx hash) gerekli.");
+    if (order.paymentConfirmed) return fail("Ödeme zaten onaylanmış.");
+    await confirmOrderPayment(order.id);
+    const updated = await getOrderById(order.id);
+    return NextResponse.json(updated);
+  }
+
+  /* --- Sipariş durumu aksiyonları --- */
+  const next = body?.status as string;
 
   if (next === "ACCEPTED") {
     if (!isSeller) return NextResponse.json({ error: "Yalnızca satıcı onaylayabilir." }, { status: 403 });

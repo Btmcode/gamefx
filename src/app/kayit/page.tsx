@@ -12,6 +12,8 @@ export default function RegisterPage() {
   const [discord, setDiscord] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [city, setCity] = useState("");
+  const [usdtAddress, setUsdtAddress] = useState("");
+  const [usdtNetwork, setUsdtNetwork] = useState("TRC20");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -30,6 +32,8 @@ export default function RegisterPage() {
           discord: discord.trim() || undefined,
           whatsapp: whatsapp.trim() || undefined,
           city: city.trim() || undefined,
+          usdtAddress: usdtAddress.trim() || undefined,
+          usdtNetwork,
         }),
       });
       const data = await res.json();
@@ -125,6 +129,34 @@ export default function RegisterPage() {
                   placeholder="İstanbul"
                   className={inputCls}
                 />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-300">
+                  USDT cüzdan adresi (satıcı olacaksanız — isteğe bağlı)
+                </label>
+                <input
+                  type="text"
+                  value={usdtAddress}
+                  onChange={(e) => setUsdtAddress(e.target.value)}
+                  placeholder={usdtNetwork === "TRC20" ? "T..." : "0x..."}
+                  className={`${inputCls} font-mono text-sm`}
+                  spellCheck={false}
+                />
+                <p className="mt-1 text-[11px] text-muted">
+                  Alıcılar ödemeyi bu adrese yapar. Sonradan profilden de ekleyebilirsiniz.
+                </p>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-300">USDT ağı</label>
+                <select
+                  value={usdtNetwork}
+                  onChange={(e) => setUsdtNetwork(e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="TRC20">TRC20 (önerilen, düşük ücret)</option>
+                  <option value="BEP20">BEP20 (BNB Chain)</option>
+                  <option value="ERC20">ERC20 (Ethereum)</option>
+                </select>
               </div>
             </div>
           </div>

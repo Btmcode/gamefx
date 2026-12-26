@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS users (
   discord TEXT,
   whatsapp TEXT,
   city TEXT,
+  usdt_address TEXT,
+  usdt_network TEXT NOT NULL DEFAULT 'TRC20',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS games (
@@ -63,6 +65,15 @@ CREATE TABLE IF NOT EXISTS orders (
   total REAL NOT NULL,
   status TEXT NOT NULL DEFAULT 'PENDING',
   buyer_note TEXT,
+  pay_method TEXT NOT NULL DEFAULT 'USDT',
+  usdt_amount REAL,
+  usdt_rate REAL,
+  pay_address TEXT,
+  pay_network TEXT,
+  tx_hash TEXT,
+  payment_reported_at TEXT,
+  payment_confirmed INTEGER NOT NULL DEFAULT 0,
+  payment_confirmed_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -154,6 +165,24 @@ const PLAYERS = [
   { id: "user-demo", email: "gamefx_demo@gamefx.io", name: "GameFX_Demo", discord: "gamefx_demo", city: "İstanbul" },
 ];
 
+/* Demo TRC20 cüzdan adresi üretir (geçerli formatta, sahte adres — para göndermeyin!) */
+function fakeTronWallet(seedStr) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let h = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let out = "T";
+  let x = h >>> 0;
+  for (let i = 0; i < 33; i++) {
+    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+    out += alphabet[x % alphabet.length];
+  }
+  return out;
+}
+const WALLET_USERS = new Set([...SELLERS.map((s) => s.id), "user-demo"]);
+
 /* İlanlar: [sellerId, serverId, category, title, itemName, icon, price, stock, unitLabel] */
 const LISTINGS = [
   // GB satış ilanları (satıcılar)
@@ -242,8 +271,15 @@ async function runSeed(client) {
   }
   for (const u of [...SELLERS, ...PLAYERS]) {
     await exec(
-      "INSERT INTO users (id, email, name, password_hash, discord, whatsapp, city, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      [u.id, u.email, u.name, DEMO_HASH, u.discord, "0555 000 0" + u.id.length + u.id.charCodeAt(2) % 10 + u.id.charCodeAt(3) % 10, u.city, iso(120, u.id.length)]
+      "INSERT INTO users (id, email, name, password_hash, discord, whatsapp, city, usdt_address, usdt_network, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [
+        u.id, u.email, u.name, DEMO_HASH, u.discord,
+        "0555 000 0" + u.id.length + u.id.charCodeAt(2) % 10 + u.id.charCodeAt(3) % 10,
+        u.city,
+        WALLET_USERS.has(u.id) ? fakeTronWallet(u.id) : null,
+        "TRC20",
+        iso(120, u.id.length),
+      ]
     );
   }
 
@@ -305,11 +341,27 @@ async function runSeed(client) {
     ["ord-4", "lst-16", "user-goblinslayer", "user-lyna", 1, "PENDING", 0],
   ];
   const listingPrice = Object.fromEntries(LISTINGS.map((l, i) => ["lst-" + (i + 1), l[6]]));
+  const userById = Object.fromEntries([...SELLERS, ...PLAYERS].map((u) => [u.id, u]));
   for (const [id, listingId, buyerId, sellerId, qty, status, daysAgo] of orders) {
     const unit = listingPrice[listingId];
+    const total = Math.round(qty * unit * 100) / 100;
+    const hasWallet = WALLET_USERS.has(sellerId);
     await exec(
-      "INSERT INTO orders (id, listing_id, buyer_id, seller_id, qty, unit_price, total, status, buyer_note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [id, listingId, buyerId, sellerId, qty, unit, Math.round(qty * unit * 100) / 100, status, "Merhaba, ilan için yazıyorum.", iso(daysAgo, 3), iso(daysAgo, 2)]
+      `INSERT INTO orders (id, listing_id, buyer_id, seller_id, qty, unit_price, total, status, buyer_note,
+         pay_method, usdt_amount, usdt_rate, pay_address, pay_network, tx_hash, payment_reported_at, payment_confirmed, payment_confirmed_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'USDT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id, listingId, buyerId, sellerId, qty, unit, total, status, "Merhaba, ilan için yazıyorum.",
+        hasWallet ? Math.round((total / 38) * 1e6) / 1e6 : null,
+        hasWallet ? 38 : null,
+        hasWallet ? fakeTronWallet(sellerId) : null,
+        hasWallet ? "TRC20" : null,
+        status === "COMPLETED" ? "demo" + id.replace("-", "") + "txhashornek00000000000000000001" : null,
+        status === "COMPLETED" ? iso(daysAgo, 3) : null,
+        status === "COMPLETED" ? 1 : 0,
+        status === "COMPLETED" ? iso(daysAgo, 2) : null,
+        iso(daysAgo, 3), iso(daysAgo, 2),
+      ]
     );
   }
   const reviews = [
@@ -329,6 +381,7 @@ async function runSeed(client) {
   }
   await exec("INSERT INTO favorites (id, user_id, listing_id, created_at) VALUES (?, ?, ?, ?)", ["fav-1", "user-demo", "lst-14", iso(1, 4)]);
   await exec("INSERT INTO favorites (id, user_id, listing_id, created_at) VALUES (?, ?, ?, ?)", ["fav-2", "user-demo", "lst-1", iso(1, 3)]);
+  void userById;
 }
 
 module.exports = { SCHEMA_SQL, runSeed, DEMO_HASH };

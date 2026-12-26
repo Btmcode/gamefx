@@ -41,6 +41,9 @@ export default function Header({
             <Link href="/borsa" className={linkCls}>
               GB Borsası
             </Link>
+            <Link href="/canli-pazar" className={linkCls}>
+              Canlı Pazar
+            </Link>
             {user && (
               <>
                 <Link href="/siparisler" className={linkCls}>
@@ -67,9 +70,9 @@ export default function Header({
           {user ? (
             <>
               <Link
-                href={`/satici/${user.uid}`}
+                href="/profil"
                 className="hidden text-sm text-slate-300 hover:text-white md:inline"
-                title="Profilim"
+                title="Profilim ve USDT cüzdanım"
               >
                 <span className="font-semibold">{user.name}</span>
               </Link>
@@ -98,11 +101,13 @@ export default function Header({
       <nav className="flex gap-1 overflow-x-auto border-t border-edge px-4 py-1.5 md:hidden">
         <Link href="/pazar" className={linkCls}>Pazar</Link>
         <Link href="/borsa" className={linkCls}>GB Borsası</Link>
+        <Link href="/canli-pazar" className={linkCls}>Canlı Pazar</Link>
         {user && (
           <>
             <Link href="/siparisler" className={linkCls}>Siparişlerim</Link>
             <Link href="/ilanlarim" className={linkCls}>İlanlarım</Link>
             <Link href="/favoriler" className={linkCls}>Favorilerim</Link>
+            <Link href="/profil" className={linkCls}>Profilim</Link>
           </>
         )}
       </nav>

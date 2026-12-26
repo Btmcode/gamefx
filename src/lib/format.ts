@@ -23,3 +23,11 @@ export function changePct(price: number, base: number): number {
   if (!base) return 0;
   return ((price - base) / base) * 100;
 }
+
+/** USDT tutarı: en fazla 6 ondalık, gereksiz sıfırlar gösterilmez. */
+export function fmtUsdt(n: number): string {
+  return new Intl.NumberFormat("tr-TR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 6,
+  }).format(n);
+}

@@ -54,6 +54,28 @@ export async function ensureDb(): Promise<Client> {
   if (!initPromise) {
     initPromise = (async () => {
       await client.executeMultiple(SCHEMA_SQL);
+      /* Açılış göçleri: mevcut (eski şemalı) veritabanlarına yeni sütunlar ekler.
+         Sütun zaten varsa hata yutulur. */
+      const migrations = [
+        "ALTER TABLE users ADD COLUMN usdt_address TEXT",
+        "ALTER TABLE users ADD COLUMN usdt_network TEXT NOT NULL DEFAULT 'TRC20'",
+        "ALTER TABLE orders ADD COLUMN pay_method TEXT NOT NULL DEFAULT 'USDT'",
+        "ALTER TABLE orders ADD COLUMN usdt_amount REAL",
+        "ALTER TABLE orders ADD COLUMN usdt_rate REAL",
+        "ALTER TABLE orders ADD COLUMN pay_address TEXT",
+        "ALTER TABLE orders ADD COLUMN pay_network TEXT",
+        "ALTER TABLE orders ADD COLUMN tx_hash TEXT",
+        "ALTER TABLE orders ADD COLUMN payment_reported_at TEXT",
+        "ALTER TABLE orders ADD COLUMN payment_confirmed INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE orders ADD COLUMN payment_confirmed_at TEXT",
+      ];
+      for (const sql of migrations) {
+        try {
+          await client.execute(sql);
+        } catch {
+          /* sütun zaten var */
+        }
+      }
       const r = await client.execute("SELECT COUNT(*) AS c FROM games");
       if (Number(r.rows[0].c) === 0) {
         await runSeed(client);
@@ -86,6 +108,8 @@ export interface UserRow {
   discord: string | null;
   whatsapp: string | null;
   city: string | null;
+  usdtAddress: string | null;
+  usdtNetwork: string;
   createdAt: string;
 }
 
@@ -143,6 +167,15 @@ export interface OrderRow {
   total: number;
   status: string;
   buyerNote: string | null;
+  payMethod: string;
+  usdtAmount: number | null;
+  usdtRate: number | null;
+  payAddress: string | null;
+  payNetwork: string | null;
+  txHash: string | null;
+  paymentReportedAt: string | null;
+  paymentConfirmed: boolean;
+  paymentConfirmedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -199,6 +232,8 @@ function mapUser(r: Record<string, unknown>): UserRow {
     discord: r.discord ? str(r.discord) : null,
     whatsapp: r.whatsapp ? str(r.whatsapp) : null,
     city: r.city ? str(r.city) : null,
+    usdtAddress: r.usdt_address ? str(r.usdt_address) : null,
+    usdtNetwork: r.usdt_network ? str(r.usdt_network) : "TRC20",
     createdAt: str(r.created_at),
   };
 }
@@ -222,14 +257,55 @@ export async function createUser(data: {
   discord?: string | null;
   whatsapp?: string | null;
   city?: string | null;
+  usdtAddress?: string | null;
+  usdtNetwork?: string | null;
 }): Promise<UserRow> {
   const db = await ensureDb();
   const id = uid();
   await db.execute({
-    sql: "INSERT INTO users (id, email, name, password_hash, discord, whatsapp, city, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    args: [id, data.email, data.name, data.passwordHash, data.discord ?? null, data.whatsapp ?? null, data.city ?? null, nowIso()],
+    sql: "INSERT INTO users (id, email, name, password_hash, discord, whatsapp, city, usdt_address, usdt_network, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    args: [
+      id, data.email, data.name, data.passwordHash,
+      data.discord ?? null, data.whatsapp ?? null, data.city ?? null,
+      data.usdtAddress ?? null, data.usdtNetwork ?? "TRC20", nowIso(),
+    ],
   });
   return (await getUserById(id))!;
+}
+
+export async function updateUserProfile(
+  userId: string,
+  fields: {
+    name?: string;
+    discord?: string | null;
+    whatsapp?: string | null;
+    city?: string | null;
+    usdtAddress?: string | null;
+    usdtNetwork?: string;
+  }
+): Promise<UserRow | null> {
+  const db = await ensureDb();
+  const cols: Record<string, string> = {
+    name: "name",
+    discord: "discord",
+    whatsapp: "whatsapp",
+    city: "city",
+    usdtAddress: "usdt_address",
+    usdtNetwork: "usdt_network",
+  };
+  const sets: string[] = [];
+  const args: unknown[] = [];
+  for (const [key, col] of Object.entries(cols)) {
+    if (key in fields) {
+      sets.push(`${col} = ?`);
+      args.push(fields[key as keyof typeof fields] ?? null);
+    }
+  }
+  if (sets.length) {
+    args.push(userId);
+    await db.execute({ sql: `UPDATE users SET ${sets.join(", ")} WHERE id = ?`, args: args as never[] });
+  }
+  return getUserById(userId);
 }
 
 /* ------------------------------------------------------------------ */
@@ -574,6 +650,15 @@ function mapOrder(r: Record<string, unknown>): OrderRow {
     total: num(r.total),
     status: str(r.status),
     buyerNote: r.buyer_note ? str(r.buyer_note) : null,
+    payMethod: r.pay_method ? str(r.pay_method) : "USDT",
+    usdtAmount: r.usdt_amount == null ? null : num(r.usdt_amount),
+    usdtRate: r.usdt_rate == null ? null : num(r.usdt_rate),
+    payAddress: r.pay_address ? str(r.pay_address) : null,
+    payNetwork: r.pay_network ? str(r.pay_network) : null,
+    txHash: r.tx_hash ? str(r.tx_hash) : null,
+    paymentReportedAt: r.payment_reported_at ? str(r.payment_reported_at) : null,
+    paymentConfirmed: num(r.payment_confirmed) === 1,
+    paymentConfirmedAt: r.payment_confirmed_at ? str(r.payment_confirmed_at) : null,
     createdAt: str(r.created_at),
     updatedAt: str(r.updated_at),
   };
@@ -585,6 +670,10 @@ export async function createOrder(data: {
   listingId: string;
   qty: number;
   note?: string | null;
+  usdtAmount?: number | null;
+  usdtRate?: number | null;
+  payAddress?: string | null;
+  payNetwork?: string | null;
 }): Promise<OrderRow> {
   const db = await ensureDb();
   const tx = await db.transaction("write");
@@ -603,9 +692,14 @@ export async function createOrder(data: {
     const id = uid();
     const t = nowIso();
     await tx.execute({
-      sql: `INSERT INTO orders (id, listing_id, buyer_id, seller_id, qty, unit_price, total, status, buyer_note, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?)`,
-      args: [id, data.listingId, data.buyerId, str(l.seller_id), data.qty, unitPrice, total, data.note ?? null, t, t],
+      sql: `INSERT INTO orders (id, listing_id, buyer_id, seller_id, qty, unit_price, total, status, buyer_note, pay_method, usdt_amount, usdt_rate, pay_address, pay_network, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, 'USDT', ?, ?, ?, ?, ?, ?)`,
+      args: [
+        id, data.listingId, data.buyerId, str(l.seller_id), data.qty, unitPrice, total,
+        data.note ?? null,
+        data.usdtAmount ?? null, data.usdtRate ?? null, data.payAddress ?? null, data.payNetwork ?? null,
+        t, t,
+      ],
     });
     await tx.commit();
     return (await getOrderById(id))!;
@@ -631,11 +725,29 @@ export async function listOrders(userId: string, role: "BUY" | "SELL"): Promise<
   return r.rows.map((row) => mapOrder(row as Record<string, unknown>));
 }
 
+/** Alıcı, USDT ödemesini yaptığını tx hash ile bildirir. */
+export async function reportOrderPayment(orderId: string, txHash: string): Promise<void> {
+  const db = await ensureDb();
+  await db.execute({
+    sql: "UPDATE orders SET tx_hash = ?, payment_reported_at = ?, updated_at = ? WHERE id = ?",
+    args: [txHash, nowIso(), nowIso(), orderId],
+  });
+}
+
 export async function setOrderStatus(id: string, status: string): Promise<void> {
   const db = await ensureDb();
   await db.execute({
     sql: "UPDATE orders SET status = ?, updated_at = ? WHERE id = ?",
     args: [status, nowIso(), id],
+  });
+}
+
+/** Satıcı ödemeyi aldığını onaylar (cüzdanında/explorer'da doğruladıktan sonra). */
+export async function confirmOrderPayment(orderId: string): Promise<void> {
+  const db = await ensureDb();
+  await db.execute({
+    sql: "UPDATE orders SET payment_confirmed = 1, payment_confirmed_at = ?, updated_at = ? WHERE id = ?",
+    args: [nowIso(), nowIso(), orderId],
   });
 }
 

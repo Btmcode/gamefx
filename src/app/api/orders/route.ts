@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { createOrder, listOrders } from "@/lib/db";
+import { createOrder, listOrders, getListingById, getUserById } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { getUsdtTryRate, tryToUsdt } from "@/lib/usdt";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,28 @@ export async function POST(req: Request) {
   }
 
   try {
-    const order = await createOrder({ buyerId: session.uid, listingId, qty, note });
+    const listing = await getListingById(listingId);
+    if (!listing) {
+      return NextResponse.json({ error: "İlan bulunamadı." }, { status: 404 });
+    }
+
+    /* USDT: sipariş anındaki tutar + kur + satıcı cüzdan adresi siparişle kilitlenir.
+       Satıcı adresi sonradan değiştirse bile bu sipariş eski adrese öder. */
+    const totalTry = Math.round(listing.price * qty * 100) / 100;
+    const seller = await getUserById(listing.sellerId);
+    const rate = await getUsdtTryRate();
+    const usdtAmount = tryToUsdt(totalTry, rate);
+
+    const order = await createOrder({
+      buyerId: session.uid,
+      listingId,
+      qty,
+      note,
+      usdtAmount,
+      usdtRate: rate,
+      payAddress: seller?.usdtAddress ?? null,
+      payNetwork: seller?.usdtAddress ? seller.usdtNetwork : null,
+    });
     return NextResponse.json(order, { status: 201 });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Sipariş oluşturulamadı.";

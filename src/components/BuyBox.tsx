@@ -87,8 +87,8 @@ export default function BuyBox({
     <div className="rounded-xl border border-edge bg-panel p-5">
       <h3 className="mb-1 font-bold">Satın Al</h3>
       <p className="mb-4 text-xs text-muted">
-        Satıcı: <span className="font-semibold text-slate-200">{sellerName}</span> · sipariş
-        satıcının onayına gider, ödeme teslimatta satıcıyla anlaşılır.
+        Satıcı: <span className="font-semibold text-slate-200">{sellerName}</span> · ödeme USDT ile,
+        doğrudan satıcının cüzdanına (3. parti firma yok). Sipariş satıcının onayına gider.
       </p>
       {!loggedIn ? (
         <Link

@@ -9,6 +9,9 @@ CREATE TABLE IF NOT EXISTS users (
   discord TEXT,
   whatsapp TEXT,
   city TEXT,
+  -- USDT self-custodial ödeme: satıcının kendi cüzdan adresi (3. parti firma yok)
+  usdt_address TEXT,
+  usdt_network TEXT NOT NULL DEFAULT 'TRC20',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -59,6 +62,17 @@ CREATE TABLE IF NOT EXISTS orders (
   total DOUBLE PRECISION NOT NULL,
   status TEXT NOT NULL DEFAULT 'PENDING',
   buyer_note TEXT,
+  -- USDT ödeme kaydı: tutar/kur sipariş anında kilitlenir, alıcı tx hash bildirir,
+  -- satıcı cüzdanında doğrulayıp onaylar. Platform paraya temas etmez.
+  pay_method TEXT NOT NULL DEFAULT 'USDT',
+  usdt_amount DOUBLE PRECISION,
+  usdt_rate DOUBLE PRECISION,
+  pay_address TEXT,
+  pay_network TEXT,
+  tx_hash TEXT,
+  payment_reported_at TIMESTAMPTZ,
+  payment_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
+  payment_confirmed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

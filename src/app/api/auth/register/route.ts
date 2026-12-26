@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getUserByEmail, createUser } from "@/lib/db";
 import { signSession, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/auth";
+import { validateUsdtAddress, USDT_NETWORKS } from "@/lib/usdt";
 
 const opt = (v: unknown, max = 60) =>
   typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
@@ -23,6 +24,28 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Bu e-posta zaten kayıtlı." }, { status: 409 });
   }
 
+  /* USDT cüzdan adresi (isteğe bağlı, 3. parti firma yok — self-custodial) */
+  const usdtAddressRaw = typeof body?.usdtAddress === "string" ? body.usdtAddress.trim() : "";
+  const usdtNetworkRaw =
+    typeof body?.usdtNetwork === "string" && body.usdtNetwork.trim()
+      ? body.usdtNetwork.trim().toUpperCase()
+      : "TRC20";
+  let usdtAddress: string | null = null;
+  let usdtNetwork: string = "TRC20";
+  if (usdtAddressRaw) {
+    if (!(USDT_NETWORKS as readonly string[]).includes(usdtNetworkRaw)) {
+      return NextResponse.json({ error: "Geçersiz USDT ağı." }, { status: 400 });
+    }
+    if (!validateUsdtAddress(usdtAddressRaw, usdtNetworkRaw)) {
+      return NextResponse.json(
+        { error: `${usdtNetworkRaw} ağı için geçersiz USDT adresi.` },
+        { status: 400 }
+      );
+    }
+    usdtAddress = usdtAddressRaw;
+    usdtNetwork = usdtNetworkRaw;
+  }
+
   const passwordHash = await bcrypt.hash(password, 10);
   const user = await createUser({
     name,
@@ -31,6 +54,8 @@ export async function POST(req: Request) {
     discord: opt(body?.discord),
     whatsapp: opt(body?.whatsapp),
     city: opt(body?.city, 40),
+    usdtAddress,
+    usdtNetwork,
   });
 
   const token = signSession({ uid: user.id, name: user.name, email: user.email });

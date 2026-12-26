@@ -143,3 +143,16 @@ gösterir. Kurallar:
 Katman sırası: EnUcuzGB resmî API (anahtar varsa) → kaynak toplayıcı →
 GameFX kullanıcı teklifleri. Her katman bağımsız çalışır; biri eksikse
 diğerleri devreye girer.
+
+### 8.4 Üretim durumu (26.12.2026, Vercel doğrulaması)
+
+- **KlasGame: çalışıyor.** Vercel sunucu fonksiyonundan çekim başarılı;
+  /borsa'da KO (10 sunucu, satış) + Rise (Aarvad/Galantis, alış+satış)
+  canlı satırları gerçek değerlerle görünüyor.
+- **ByNoGame / OyunEks: çekilemedi.** İki satıcı da Cloudflare bot koruması
+  kullanıyor; Vercel datacenter IP'lerinden gelen istekler engelleniyor
+  (parser'lar testlerde doğrulandı, ancak canlı çekim veri döndürmüyor).
+  Tarayıcı taklidi (UA spoofing) bilinçli olarak yapılmadı.
+- Sonuç: tablo şu an KlasGame ile besleniyor; diğer kaynaklar koruması
+  kalktığında/izin verildiğinde otomatik devreye girer (5 dk'lık tazeleme
+  döngüsüyle). Sonteklif de ileride USD→TRY çevirisiyle eklenebilir.

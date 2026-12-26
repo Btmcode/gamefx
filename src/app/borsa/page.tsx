@@ -227,7 +227,7 @@ export default async function BorsaPage({
       <section>
         <h2 className="mb-1 text-lg font-bold">
           Kaynaklardan Canlı Fiyatlar{" "}
-          <span className="text-sm font-medium text-muted">(ByNoGame · OyunEks · KlasGame — doğrudan satıcı sitelerinden)</span>
+          <span className="text-sm font-medium text-muted">(doğrudan kaynak satıcı sitelerinden)</span>
         </h2>
         <p className="mb-3 max-w-2xl text-xs text-muted">
           Fiyatlar kaynak satıcıların herkese açık sayfalarından sunucuda çekilir ve 1 GB başına

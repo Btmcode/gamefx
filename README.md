@@ -92,10 +92,12 @@ v2 istemcisi: [`src/lib/canlipazar.ts`](src/lib/canlipazar.ts). Anahtarda v2 yok
 veya kanal onaylı değilse sayfa durumu açıkça gösterir (403).
 
 Anahtar hiç olmasa bile `/borsa`, **kaynak satıcı sitelerinden doğrudan** canlı
-GB fiyatlarını çeker (ByNoGame, OyunEks, KlasGame — herkese açık fiyat
-sayfalarından, 5 dk tazeleme). Bu, EnUcuzGB'nin yaptığı toplama işinin
-bağımsız karşılığıdır; politika gereği robots.txt'inde toplu fiyat çıkarımını
-yasaklayan kaynaklar (ör. KoPazar) bilinçli olarak hariç tutulur.
+GB fiyatlarını çeker (herkese açık fiyat sayfalarından, 5 dk tazeleme). Bu,
+EnUcuzGB'nin yaptığı toplama işinin bağımsız karşılığıdır; politika gereği
+robots.txt'inde toplu fiyat çıkarımını yasaklayan kaynaklar (ör. KoPazar)
+bilinçli olarak hariç tutulur. Üretimde KlasGame beslemesi aktif çalışıyor;
+ByNoGame/OyunEks Cloudflare bot koruması nedeniyle Vercel'den çekilemiyor
+(parser'lar hazır ve testli, kaynak açıldığında otomatik devreye girer).
 Toplayıcı: [`src/lib/collector.ts`](src/lib/collector.ts), mimari notlar:
 [`docs/reverse-engineering-enucuzgb.md`](docs/reverse-engineering-enucuzgb.md) §8.
 Kapatmak için: `EXTERNAL_SOURCES_DISABLED=1`.

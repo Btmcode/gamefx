@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { ListingRow } from "@/lib/db";
 import { fmtTRY, fmtNum } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/labels";
-import AssetIcon from "@/components/AssetIcon";
+import ItemVisual from "@/components/ItemVisual";
+import { getItemVisual } from "@/lib/itemVisuals";
 import FavoriteButton from "@/components/FavoriteButton";
 
 export function Stars({ rating, count }: { rating: number | null; count: number }) {
@@ -39,17 +40,36 @@ export default function ListingCard({
   loggedIn?: boolean;
 }) {
   const inStock = listing.stock > 0;
+  const visual = getItemVisual({
+    gameSlug: listing.gameSlug,
+    itemName: listing.itemName,
+    category: listing.category,
+  });
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-edge bg-panel shadow-panel transition duration-300 hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-glow">
       {/* Üst görsel alanı */}
-      <div className="relative flex h-[92px] items-center justify-center border-b border-edge/70 bg-gradient-to-b from-panel2 to-bg">
+      <div
+        className="relative flex h-[128px] items-center justify-center overflow-hidden border-b border-edge/70 bg-gradient-to-b from-panel2 to-bg"
+        style={visual.rarityColor ? { borderBottom: `2px solid ${visual.rarityColor}` } : undefined}
+      >
         <div
-          className="absolute inset-0 opacity-25"
+          className="absolute inset-0 opacity-30"
           style={{
-            background: `radial-gradient(closest-side at 50% 60%, ${listing.gameColor}55, transparent)`,
+            background: `radial-gradient(closest-side at 50% 62%, ${(visual.rarityColor ?? listing.gameColor)}66, transparent)`,
           }}
         />
-        <AssetIcon icon={listing.icon} size={46} color={listing.gameColor} />
+        <ItemVisual
+          visual={visual}
+          icon={listing.icon}
+          color={listing.gameColor}
+          iconSize={54}
+          imgClassName="relative max-h-[104px] w-auto max-w-[84%] object-contain drop-shadow-[0_12px_20px_rgba(0,0,0,0.6)] transition duration-300 group-hover:scale-105"
+        />
+        {visual.bonus != null && (
+          <span className="absolute bottom-2.5 left-3 rounded-md bg-brand px-1.5 py-0.5 font-mono text-[11px] font-black text-[#171207]">
+            +{visual.bonus}
+          </span>
+        )}
         <span className="absolute left-3 top-3 rounded-full border border-white/10 bg-black/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-200 backdrop-blur-sm">
           {CATEGORY_LABELS[listing.category] ?? listing.category}
         </span>

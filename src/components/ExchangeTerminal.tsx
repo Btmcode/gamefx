@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PriceChart, { type ChartTrade, type ChartPoint } from "@/components/PriceChart";
 import { fmtTRY, fmtNum } from "@/lib/format";
+import { instrumentImage } from "@/lib/itemVisuals";
 import { CATEGORY_LABELS } from "@/lib/labels";
 
 export interface Instrument {
@@ -406,12 +407,22 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
                         }`}
                       >
                         <div className="flex items-center gap-2">
-                          <span
-                            className="flex h-6 min-w-9 items-center justify-center rounded px-1 text-[10px] font-bold"
-                            style={{ backgroundColor: `${i.gameColor}26`, color: i.gameColor }}
-                          >
-                            {i.gameShort}
-                          </span>
+                          {instrumentImage(i.gameSlug, i.productKey) ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={instrumentImage(i.gameSlug, i.productKey) as string}
+                              alt=""
+                              loading="lazy"
+                              className="h-8 w-10 shrink-0 rounded-md bg-black/40 object-contain p-0.5"
+                            />
+                          ) : (
+                            <span
+                              className="flex h-6 min-w-9 items-center justify-center rounded px-1 text-[10px] font-bold"
+                              style={{ backgroundColor: `${i.gameColor}26`, color: i.gameColor }}
+                            >
+                              {i.gameShort}
+                            </span>
+                          )}
                           <span className="min-w-0 flex-1 truncate text-sm font-medium">
                             {i.type === "GB" ? i.productKey.slice(3) : i.productName}
                           </span>

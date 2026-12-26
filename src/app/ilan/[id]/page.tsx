@@ -9,7 +9,8 @@ import {
 import { getSession } from "@/lib/auth";
 import { fmtTRY, fmtNum, fmtQty } from "@/lib/format";
 import { CATEGORY_LABELS, LISTING_STATUS_LABELS } from "@/lib/labels";
-import AssetIcon from "@/components/AssetIcon";
+import ItemVisual from "@/components/ItemVisual";
+import { getItemVisual } from "@/lib/itemVisuals";
 import ListingCard, { Stars } from "@/components/ListingCard";
 import BuyBox from "@/components/BuyBox";
 
@@ -33,6 +34,12 @@ export default async function ListingPage({ params }: { params: { id: string } }
     .filter((l) => l.id !== listing.id)
     .slice(0, 4);
 
+  const visual = getItemVisual({
+    gameSlug: listing.gameSlug,
+    itemName: listing.itemName,
+    category: listing.category,
+  });
+
   const discord = listing.contactDiscord ?? seller?.discord ?? null;
   const whatsapp = listing.contactWhatsapp ?? seller?.whatsapp ?? null;
 
@@ -44,30 +51,55 @@ export default async function ListingPage({ params }: { params: { id: string } }
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-6">
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="grid gap-5 md:grid-cols-[400px_1fr]">
             <div
-              className="relative flex h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-2xl border border-edge bg-panel2"
-              style={{
-                background: `radial-gradient(closest-side at 50% 65%, ${listing.gameColor}40, transparent), #12161F`,
-              }}
+              className="card-gfx relative flex aspect-[4/3] items-center justify-center overflow-hidden"
+              style={visual.rarityColor ? { borderTop: `3px solid ${visual.rarityColor}` } : undefined}
             >
-              <AssetIcon icon={listing.icon} size={44} color={listing.gameColor} />
+              <div
+                className="absolute inset-0 opacity-40"
+                style={{
+                  background: `radial-gradient(closest-side at 50% 62%, ${(visual.rarityColor ?? listing.gameColor)}59, transparent), linear-gradient(to bottom, #12161F, #07090D)`,
+                }}
+              />
+              <ItemVisual
+                visual={visual}
+                icon={listing.icon}
+                color={listing.gameColor}
+                iconSize={120}
+                imgClassName="relative max-h-[84%] w-auto max-w-[88%] object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.65)]"
+              />
+              {visual.bonus != null && (
+                <span className="absolute left-3 top-3 rounded-lg bg-brand px-2 py-1 font-mono text-sm font-black text-[#171207] shadow-lg">
+                  +{visual.bonus}
+                </span>
+              )}
+              {visual.rarityLabel && (
+                <span
+                  className="absolute bottom-3 left-3 rounded-full px-2.5 py-1 text-[11px] font-bold backdrop-blur-sm"
+                  style={{ backgroundColor: `${visual.rarityColor}26`, color: visual.rarityColor }}
+                >
+                  {visual.rarityLabel}
+                </span>
+              )}
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 self-center">
               <span
-                className="mb-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold"
+                className="mb-2 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold"
                 style={{ backgroundColor: `${listing.gameColor}26`, color: listing.gameColor }}
               >
                 {listing.gameShort}
               </span>
-              <h1 className="text-2xl font-black leading-tight tracking-tight">{listing.title}</h1>
-              <p className="mt-0.5 text-sm text-muted">
+              <h1 className="text-[28px] font-black leading-tight tracking-tight">{listing.title}</h1>
+              <p className="mt-1 text-sm text-muted">
                 {listing.gameName} · {listing.serverName} · {CATEGORY_LABELS[listing.category] ?? listing.category}
               </p>
-            </div>
-            <div className="ml-auto text-right">
-              <div className="font-mono text-[28px] font-bold tabular-nums text-brand">{fmtTRY(listing.price)}</div>
-              <div className="text-sm text-muted">/ {listing.unitLabel}</div>
+              <div className="mt-5 flex items-end gap-2">
+                <span className="font-mono text-[34px] font-bold leading-none tabular-nums text-brand">
+                  {fmtTRY(listing.price)}
+                </span>
+                <span className="pb-1 text-sm text-muted">/ {listing.unitLabel}</span>
+              </div>
             </div>
           </div>
 
@@ -77,6 +109,20 @@ export default async function ListingPage({ params }: { params: { id: string } }
             <Info label="Görüntülenme" value={fmtNum(listing.views, 0)} />
             <Info label="Yayınlanma" value={new Date(listing.createdAt).toLocaleDateString("tr-TR")} />
           </div>
+
+          {visual.properties.length > 0 && (
+            <div className="card-gfx p-5">
+              <h3 className="font-bold">Item Özellikleri</h3>
+              <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3.5 sm:grid-cols-3">
+                {visual.properties.map((p) => (
+                  <div key={p.label}>
+                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted">{p.label}</dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-slate-100">{p.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
 
           <div className="card-gfx p-5">
             <h3 className="mb-2 font-bold">Açıklama</h3>

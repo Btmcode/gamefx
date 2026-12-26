@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { OrderRow } from "@/lib/db";
 import { fmtTRY, fmtUsdt } from "@/lib/format";
@@ -41,6 +41,8 @@ export default function PaymentPanel({
   const [txHash, setTxHash] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   const closed = order.status === "CANCELLED" || order.status === "COMPLETED";
 
@@ -184,7 +186,7 @@ export default function PaymentPanel({
           {order.paymentConfirmed ? (
             <p className="mt-3 rounded-lg border border-up/40 bg-up/10 px-3 py-2 text-sm text-up">
               ✓ Ödemenin alındığını onayladınız
-              {order.paymentConfirmedAt
+              {order.paymentConfirmedAt && mounted
                 ? ` (${new Date(order.paymentConfirmedAt).toLocaleString("tr-TR")})`
                 : ""}
             </p>

@@ -106,7 +106,8 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
   const [ordersMsg, setOrdersMsg] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState<number | null>(null);
+  const [mounted, setMounted] = useState(false);
 
   const selected = useMemo(
     () => instruments.find((i) => `${i.gameSlug}::${i.productKey}` === selectedKey),
@@ -187,6 +188,11 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
   useEffect(() => {
     loadInstruments();
   }, [loadInstruments]);
+
+  useEffect(() => {
+    setMounted(true);
+    setNow(Date.now());
+  }, []);
 
   /* URL parametresi varsa (?game=&product=) o ürünü seç (/borsa satırlarından gelir) */
   const urlAppliedRef = useRef(false);
@@ -329,7 +335,10 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
   const changeColor =
     selected?.change24hPct == null ? "text-muted" : selected.change24hPct >= 0 ? "text-up" : "text-down";
   const lastTradeAt = recentTrades[0]?.createdAt ?? selected?.lastAt ?? null;
-  const secsSince = lastTradeAt ? Math.max(0, Math.floor((now - new Date(lastTradeAt).getTime()) / 1000)) : null;
+  const secsSince =
+    lastTradeAt && now != null
+      ? Math.max(0, Math.floor((now - new Date(lastTradeAt).getTime()) / 1000))
+      : null;
 
   /* Oyun bazlı gruplar (liste başlıkları için) */
   const groupedInstruments = useMemo(() => {
@@ -536,7 +545,7 @@ export default function ExchangeTerminal({ loggedIn }: { loggedIn: boolean }) {
                           <td className={`py-1 pr-2 font-medium ${color}`}>{fmtTRY(t.price)}</td>
                           <td className="py-1 pr-2">{fmtNum(t.qty, t.qty % 1 === 0 ? 0 : 2)}</td>
                           <td className="py-1 text-muted">
-                            {new Date(t.createdAt).toLocaleString("tr-TR")}
+                            {mounted ? new Date(t.createdAt).toLocaleString("tr-TR") : "—"}
                           </td>
                         </tr>
                       );

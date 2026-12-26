@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { fmtTRY, fmtNum } from "@/lib/format";
 
 export interface ChartTrade {
@@ -70,8 +70,16 @@ function fmtT(t: number): string {
   });
 }
 
+/* Hydration uyumu: mount öncesi sunucu/istemci aynı ISO metnini üretir */
+function fmtDT(t: number, mounted: boolean): string {
+  if (!mounted) return new Date(t).toISOString().slice(0, 16).replace("T", " ");
+  return new Date(t).toLocaleString("tr-TR");
+}
+
 function CandlesView({ candles }: { candles: Candle[] }) {
   const [hover, setHover] = useState<number | null>(null);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const visible = candles.slice(-110);
   const plotW = W - PAD_L - PAD_R;
   const minP = Math.min(...visible.map((c) => c.l));
@@ -103,7 +111,7 @@ function CandlesView({ candles }: { candles: Candle[] }) {
       onMouseLeave={() => setHover(null)}
     >
       <div className="pointer-events-none absolute left-2 top-2 z-10 rounded-lg bg-black/60 px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-slate-300 backdrop-blur-sm">
-        <span className="text-slate-400">{fmtT(active.t)}</span>
+        <span className="text-slate-400">{mounted ? fmtT(active.t) : fmtDT(active.t, false)}</span>
         <span className="mx-1.5 text-slate-600">|</span>
         Açılış <span className="tabular-nums">{fmtNum(active.o, active.o >= 100 ? 0 : 2)}</span>
         <span className="mx-1.5 text-slate-600">|</span>
@@ -166,10 +174,10 @@ function CandlesView({ candles }: { candles: Candle[] }) {
         </text>
         <line x1={PAD_L} x2={W - PAD_R} y1={VOL_TOP} y2={VOL_TOP} stroke={GRID} strokeWidth="1" />
         <text x={PAD_L} y={H - 4} fontSize="10" fill={AXIS}>
-          {new Date(visible[0].t).toLocaleString("tr-TR")}
+          {fmtDT(visible[0].t, mounted)}
         </text>
         <text x={W - PAD_R} y={H - 4} fontSize="10" fill={AXIS} textAnchor="end">
-          {new Date(last.t).toLocaleString("tr-TR")}
+          {fmtDT(last.t, mounted)}
         </text>
       </svg>
     </div>
@@ -177,6 +185,8 @@ function CandlesView({ candles }: { candles: Candle[] }) {
 }
 
 function LineView({ points }: { points: ChartPoint[] }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const sells = points.filter((p) => p.sellPrice != null) as { sellPrice: number; buyPrice: number | null; at: string }[];
   const series = sells.length >= 2 ? sells : (points.filter((p) => p.buyPrice != null) as { sellPrice: number | null; buyPrice: number; at: string }[]);
   if (series.length < 2) {
@@ -214,10 +224,10 @@ function LineView({ points }: { points: ChartPoint[] }) {
       <polyline points={line} fill="none" stroke="#22d3a7" strokeWidth="2" />
       <circle cx={x(new Date(last.at).getTime())} cy={y(val(last))} r="3.5" fill="#22d3a7" />
       <text x={PAD_L} y={H - 4} fontSize="10" fill={AXIS}>
-        {new Date(series[0].at).toLocaleString("tr-TR")} (fiyat geçmişi)
+        {fmtDT(new Date(series[0].at).getTime(), mounted)} (fiyat geçmişi)
       </text>
       <text x={W - PAD_R} y={H - 4} fontSize="10" fill={AXIS} textAnchor="end">
-        {new Date(last.at).toLocaleString("tr-TR")}
+        {fmtDT(new Date(last.at).getTime(), mounted)}
       </text>
     </svg>
   );

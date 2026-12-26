@@ -19,6 +19,9 @@ export default function ChatBox({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
@@ -81,7 +84,7 @@ export default function ChatBox({
                 }`}
               >
                 <div className={`text-[11px] font-semibold ${mine ? "text-bg/70" : "text-brand"}`}>
-                  {m.senderName} · {new Date(m.createdAt).toLocaleString("tr-TR")}
+                  {m.senderName} · {mounted ? new Date(m.createdAt).toLocaleString("tr-TR") : "—"}
                 </div>
                 {m.body}
               </div>
